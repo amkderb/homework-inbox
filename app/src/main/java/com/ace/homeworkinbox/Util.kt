@@ -147,7 +147,9 @@ fun saveImageToFiles(context: Context, uri: Uri): String? {
 
 fun repeatLabel(rule: String): String = when (rule) {
     "daily" -> "Daily"
+    "weekdays" -> "Weekdays"
     "weekly" -> "Weekly"
+    "biweekly" -> "Every 2 weeks"
     "monthly" -> "Monthly"
     else -> "Once"
 }
@@ -164,18 +166,30 @@ fun reminderSummary(mode: String, at: Long?): String = when (mode) {
 }
 
 fun advanceRepeat(dueAt: Long, rule: String): Long? {
+    val now = System.currentTimeMillis()
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = dueAt
+    if (rule == "weekdays") {
+        var guard = 0
+        while (guard < 500) {
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+            guard++
+            val dow = cal.get(Calendar.DAY_OF_WEEK)
+            val weekend = dow == Calendar.SATURDAY || dow == Calendar.SUNDAY
+            if (!weekend && cal.timeInMillis > now) break
+        }
+        return cal.timeInMillis
+    }
     var unit = Calendar.DAY_OF_YEAR
     var step = 1
     when (rule) {
         "daily" -> { unit = Calendar.DAY_OF_YEAR; step = 1 }
         "weekly" -> { unit = Calendar.DAY_OF_YEAR; step = 7 }
+        "biweekly" -> { unit = Calendar.DAY_OF_YEAR; step = 14 }
         "monthly" -> { unit = Calendar.MONTH; step = 1 }
         else -> return null
     }
-    val cal = Calendar.getInstance()
-    cal.timeInMillis = dueAt
     cal.add(unit, step)
-    val now = System.currentTimeMillis()
     var guard = 0
     while (cal.timeInMillis <= now && guard < 500) {
         cal.add(unit, step)
@@ -203,7 +217,8 @@ fun spawnNextCopy(repo: TaskRepository, t: Task, now: Long): Task? {
         syncKey = t.syncKey,
         repeat = t.repeat,
         remindMode = t.remindMode,
-        remindAt = null
+        remindAt = null,
+        checklist = t.checklist
     )
     repo.upsert(next)
     return next

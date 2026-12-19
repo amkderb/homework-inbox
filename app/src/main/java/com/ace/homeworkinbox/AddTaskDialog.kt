@@ -48,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -94,6 +95,8 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
     var remindAt by remember { mutableStateOf(existing?.remindAt) }
     var showRemindPicker by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf(existing?.photo) }
+    var checklist by remember { mutableStateOf(existing?.checklist ?: emptyList()) }
+    var newCheck by remember { mutableStateOf("") }
     var showCalendar by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var camPath by remember { mutableStateOf<String?>(null) }
@@ -217,12 +220,13 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                             } else if (remindMode == "custom" && remindAt == null) {
                                 error = "Pick a time for the custom reminder"
                             } else {
+                                val finalCheck = if (newCheck.trim().isNotEmpty()) checklist + CheckItem(newCheck.trim(), false) else checklist
                                 if (existing == null) {
                                     val p = if (!dueTouched) DateParser.parse(title) else null
                                     val clean = p?.title?.trim().orEmpty()
                                     val finalTitle = if (clean.isNotEmpty()) clean else title.trim()
                                     val finalDue = if (!dueTouched) p?.dueAt else dueAt
-                                    state.addTask(finalTitle, subject, finalDue, note, priority, photo, repeat, remindMode, if (remindMode == "custom") remindAt else null)
+                                    state.addTask(finalTitle, subject, finalDue, note, priority, photo, repeat, remindMode, if (remindMode == "custom") remindAt else null, finalCheck)
                                 } else {
                                     state.updateTask(
                                         existing.copy(
@@ -234,7 +238,8 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                             photo = photo,
                                             repeat = repeat,
                                             remindMode = remindMode,
-                                            remindAt = if (remindMode == "custom") remindAt else null
+                                            remindAt = if (remindMode == "custom") remindAt else null,
+                                            checklist = finalCheck
                                         )
                                     )
                                 }
@@ -447,7 +452,9 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                     ) {
                         QuickChip("Once", repeat == "none", accent) { repeat = "none" }
                         QuickChip("Daily", repeat == "daily", accent) { repeat = "daily" }
+                        QuickChip("Weekdays", repeat == "weekdays", accent) { repeat = "weekdays" }
                         QuickChip("Weekly", repeat == "weekly", accent) { repeat = "weekly" }
+                        QuickChip("Every 2 weeks", repeat == "biweekly", accent) { repeat = "biweekly" }
                         QuickChip("Monthly", repeat == "monthly", accent) { repeat = "monthly" }
                     }
                     if (repeat != "none") {
@@ -488,6 +495,83 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                         colors = fieldColors(accent)
                     )
                     Spacer(Modifier.height(12.dp))
+                    Text("Checklist", color = HWColors.Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = newCheck,
+                            onValueChange = { newCheck = it },
+                            label = { Text("Add a step") },
+                            singleLine = true,
+                            modifier = Modifier
+                                .weight(1f)
+                                .semantics { contentDescription = "Checklist step" },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fieldColors(accent)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        QuickChip("Add step", false, accent) {
+                            val txt = newCheck.trim()
+                            if (txt.isNotEmpty()) {
+                                checklist = checklist + CheckItem(txt, false)
+                                newCheck = ""
+                            }
+                        }
+                    }
+                    if (checklist.isNotEmpty()) {
+                        Spacer(Modifier.height(4.dp))
+                        for ((i, c) in checklist.withIndex()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 2.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            checklist = checklist.mapIndexed { idx, item -> if (idx == i) item.copy(done = !item.done) else item }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .background(if (c.done) accent else Color.Transparent)
+                                            .border(1.dp, if (c.done) accent else HWColors.Muted, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (c.done) Text("\u2713", color = Color(0xFF0A0C12), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Text(
+                                    c.text,
+                                    color = if (c.done) HWColors.Muted else HWColors.Text,
+                                    fontSize = 13.sp,
+                                    textDecoration = if (c.done) TextDecoration.LineThrough else TextDecoration.None,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text(
+                                    "\u2715",
+                                    color = HWColors.Muted,
+                                    fontSize = 15.sp,
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { checklist = checklist.filterIndexed { idx, _ -> idx != i } }
+                                        .padding(6.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            checklist.count { it.done }.toString() + " of " + checklist.size + " done",
+                            color = HWColors.Muted,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Text("Photo", color = HWColors.Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -518,11 +602,22 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                     }
                     if (existing != null) {
                         Spacer(Modifier.height(16.dp))
-                        TextButton(onClick = {
-                            state.deleteTask(existing)
-                            onDismiss()
-                        }) {
-                            Text("Delete task", color = HWColors.Red, fontWeight = FontWeight.Bold)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (existing.repeat != "none" && existing.dueAt != null) {
+                                TextButton(onClick = {
+                                    state.skipTask(existing)
+                                    onDismiss()
+                                }) {
+                                    Text("Skip to next", color = accent, fontWeight = FontWeight.Bold)
+                                }
+                                Spacer(Modifier.width(8.dp))
+                            }
+                            TextButton(onClick = {
+                                state.deleteTask(existing)
+                                onDismiss()
+                            }) {
+                                Text("Delete task", color = HWColors.Red, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

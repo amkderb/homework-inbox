@@ -57,7 +57,8 @@ fun TaskCard(
     selected: Boolean = false,
     onClick: () -> Unit,
     onSelectToggle: (() -> Unit)? = null,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onCheckToggle: ((Int) -> Unit)? = null
 ) {
     val showDone = t.done || ticked
     val overdue = t.dueAt != null && !showDone && t.dueAt < now
@@ -202,6 +203,53 @@ fun TaskCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            if (t.checklist.isNotEmpty()) {
+                Spacer(Modifier.height(5.dp))
+                val doneCount = t.checklist.count { it.done }
+                Text(
+                    text = doneCount.toString() + " of " + t.checklist.size + " steps done",
+                    color = if (doneCount == t.checklist.size) HWColors.Green else accent,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                val shown = t.checklist.take(4)
+                for ((i, c) in shown.withIndex()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = onCheckToggle != null && !selectionMode && !showDone) { onCheckToggle?.invoke(i) }
+                            .padding(top = 3.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(16.dp)
+                                .clip(CircleShape)
+                                .background(if (c.done) accent else Color.Transparent)
+                                .border(1.dp, if (c.done) accent else HWColors.Muted, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (c.done) Text("\u2713", color = Color(0xFF0A0C12), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = c.text,
+                            color = if (c.done) HWColors.Muted else HWColors.Text,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textDecoration = if (c.done) TextDecoration.LineThrough else TextDecoration.None
+                        )
+                    }
+                }
+                if (t.checklist.size > 4) {
+                    Text(
+                        text = "+" + (t.checklist.size - 4) + " more steps",
+                        color = HWColors.Muted,
+                        fontSize = 11.sp
+                    )
+                }
             }
         }
         val bmp = thumb

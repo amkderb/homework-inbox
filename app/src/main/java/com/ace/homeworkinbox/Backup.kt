@@ -32,6 +32,7 @@ object Backup {
             o.put("repeat", t.repeat)
             o.put("remindMode", t.remindMode)
             if (t.remindAt == null) o.put("remindAt", JSONObject.NULL) else o.put("remindAt", t.remindAt)
+            o.put("checklist", encodeChecklist(t.checklist))
             if (t.source == null) o.put("source", JSONObject.NULL) else o.put("source", t.source)
             arr.put(o)
         }
@@ -94,7 +95,8 @@ object Backup {
                 syncKey = code,
                 repeat = o.optString("repeat", "none").ifBlank { "none" },
                 remindMode = o.optString("remindMode", "default").ifBlank { "default" },
-                remindAt = remindRaw
+                remindAt = remindRaw,
+                checklist = decodeChecklist(o.optString("checklist", ""))
             )
             repo.upsert(t)
             count++

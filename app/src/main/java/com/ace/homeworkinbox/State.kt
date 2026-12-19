@@ -93,7 +93,8 @@ class AppState(context: Context) {
         photo: String?,
         repeat: String = "none",
         remindMode: String = "default",
-        remindAt: Long? = null
+        remindAt: Long? = null,
+        checklist: List<CheckItem> = emptyList()
     ) {
         val now = System.currentTimeMillis()
         val t = Task(
@@ -112,7 +113,8 @@ class AppState(context: Context) {
             syncKey = Prefs.syncCode(appContext),
             repeat = repeat,
             remindMode = remindMode,
-            remindAt = remindAt
+            remindAt = remindAt,
+            checklist = checklist
         )
         persist(t, "Task added")
     }
@@ -246,9 +248,16 @@ class AppState(context: Context) {
     }
 
     fun moveManyToToday(ids: Set<String>) {
+        moveManyToDay(ids, startOfDay(System.currentTimeMillis()), "today")
+    }
+
+    fun moveManyToTomorrow(ids: Set<String>) {
+        moveManyToDay(ids, addDays(startOfDay(System.currentTimeMillis()), 1), "tomorrow")
+    }
+
+    private fun moveManyToDay(ids: Set<String>, dayStart: Long, label: String) {
         if (ids.isEmpty()) return
         val now = System.currentTimeMillis()
-        val todayStart = startOfDay(now)
         undoTask = null
         undoSpawnId = null
         justTicked = emptySet()
@@ -258,19 +267,19 @@ class AppState(context: Context) {
         for (t in targets) {
             val d = t.dueAt
             val at = when {
-                d == null -> setTimeOfDay(todayStart, 23, 59)
-                isAllDay(d) -> setTimeOfDay(todayStart, 23, 59)
+                d == null -> setTimeOfDay(dayStart, 23, 59)
+                isAllDay(d) -> setTimeOfDay(dayStart, 23, 59)
                 else -> {
                     val c = Calendar.getInstance()
                     c.timeInMillis = d
-                    val same = setTimeOfDay(todayStart, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
-                    if (same <= now) setTimeOfDay(todayStart, 23, 59) else same
+                    val same = setTimeOfDay(dayStart, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+                    if (same <= now) setTimeOfDay(dayStart, 23, 59) else same
                 }
             }
             if (at != d) updated.add(t.copy(dueAt = at, updatedAt = now, dirty = true))
         }
         if (updated.isEmpty()) {
-            event = UiEvent("Already today", false)
+            event = UiEvent("Already " + label, false)
             return
         }
         tasks = tasks.map { cur ->
@@ -287,8 +296,34 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
-            event = UiEvent(updated.size.toString() + " moved to today", false)
+            event = UiEvent(updated.size.toString() + " moved to " + label, false)
         }
+    }
+
+    fun toggleChecklist(t: Task, index: Int) {
+        if (index < 0 || index >= t.checklist.size) return
+        val updated = t.copy(
+            checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = !c.done) else c },
+            updatedAt = System.currentTimeMillis(),
+            dirty = true
+        )
+        tasks = tasks.map { if (it.id == updated.id) updated else it }
+        scope.launch {
+            withContext(Dispatchers.IO) { repo.upsert(updated) }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+        }
+    }
+
+    fun skipTask(t: Task) {
+        if (t.repeat == "none" || t.dueAt == null) return
+        val next = advanceRepeat(t.dueAt, t.repeat) ?: return
+        val updated = t.copy(dueAt = next, updatedAt = System.currentTimeMillis(), dirty = true)
+        persist(updated, "Skipped to " + dayLabel(next, System.currentTimeMillis()))
     }
 
     fun deleteTask(t: Task) {

@@ -21,8 +21,9 @@ Supabase project so Pally can add and tick tasks directly.
 - Reminders: evening-before, morning-of and due-in-1-hour notifications (times editable in Settings), a due-now fallback for a task added for later today, Mark done and Snooze 1h buttons on the notification, boot restore, silent option.
 - Per-task reminder: Default (global times), 30m / 1h / 3h before, Evening before, Morning of, Custom (pick any date, hour and minute), or Off. Shown as a small badge on the card.
 - Reminder log in Settings: the last reminders actually sent and any missed (a task whose due time passed while the app was closed), with kind and time, and a Clear button.
-- Repeating tasks (Once / Daily / Weekly / Monthly): ticking one done adds the next copy, from the app, the widget or the notification.
-- Bulk select in the Inbox: Select, tick several tasks (or All), then Mark done, To today, or Delete.
+- Repeating tasks (Once / Daily / Weekdays / Weekly / Every 2 weeks / Monthly): ticking one done adds the next copy, from the app, the widget or the notification. Skip to next bumps a repeating task to its next date without marking it done.
+- Bulk select in the Inbox: Select, tick several tasks (or All), then Mark done, To today, To tomorrow, or Delete.
+- Checklists: add steps to any task in the add/edit sheet, tick them on the card (4 shown plus a count), stored in SQLite, backups and sync.
 - Voice input: Voice input chip in the add sheet speaks into the title (Android speech recognizer; says plainly when the phone has none).
 - Search, subject filter, done archive (the search field becomes "Search archive" inside the archive, and an empty open-task search offers a Search archive chip).
 - Looks: Dark theme (default) and AMOLED (pure black), accent colour swatches + hex.
@@ -41,8 +42,15 @@ Supabase project so Pally can add and tick tasks directly.
 - One-tap Move to today on the Overdue section header (Inbox and Today): keeps each task's time, or sets 11:59 PM if that time has passed.
 - Repeating tasks: Once / Daily / Weekly / Monthly in the add and edit sheet, badge on the card, next copy spawned when ticked done (also from widget and notification); undo removes the spawned copy too.
 - Deleting a task deletes its photo file; editing away a photo deletes the old one; Clear archive chip in the archive.
-- Widget resizes down to 2 rows (about 110dp tall) and shows as many tasks as fit, with a + button that opens the add sheet.
+- Widget resizes down to 2 rows (about 110dp tall) and shows as many as fit, with a + button that opens the add sheet.
 - Fixed the Due summary spacing under the Due chips in the add sheet.
+
+### 1.5
+- Checklists on tasks: steps with their own ticks, added in the add/edit sheet, shown on the card with a done count (tap a step on the card to tick it), kept through SQLite v4, backup export/import and sync.
+- Repeats gained Weekdays (skips Saturday and Sunday) and Every 2 weeks.
+- Skip to next on a repeating task (edit sheet): moves it to the next date without marking it done.
+- Bulk select gained To tomorrow beside To today.
+- Optional SQL in supabase-homework-v3.sql adds the checklist column for sync.
 
 ### 1.4
 - Per-task reminder time: Default, 30m before, 1h before, 3h before, Evening before, Morning of, Custom date+hour+minute, Off. Stored in SQLite (remind_mode, remind_at) and scheduled exactly.
@@ -60,6 +68,7 @@ Supabase project so Pally can add and tick tasks directly.
 
 - `supabase-homework.sql` - table + RLS policies to run once in Supabase.
 - `supabase-homework-v2.sql` - optional 1.4 columns for synced repeat/reminder.
+- `supabase-homework-v3.sql` - optional 1.5 column for synced checklists.
 - `README-PALLY.md` - REST calls Pally uses.
 - `.github/workflows/build.yml` - builds the debug APK, signs with the fixed key homeworkinbox.p12 (created on first run), publishes homeworkinbox-<sha>.apk on the release `latest`.
 - `.github/workflows/gauntlet.yml` - boots a virtual Android phone, installs the APK, adds a task, ticks it, takes screenshots and fails on a crash in logcat.

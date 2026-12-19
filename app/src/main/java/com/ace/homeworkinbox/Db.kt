@@ -6,7 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", null, 3) {
+class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", null, 4) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE tasks (" +
@@ -25,7 +25,8 @@ class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", nu
                 "sync_key TEXT NOT NULL DEFAULT 'ace-homework', " +
                 "repeat_mode TEXT NOT NULL DEFAULT 'none', " +
                 "remind_mode TEXT NOT NULL DEFAULT 'default', " +
-                "remind_at INTEGER)"
+                "remind_at INTEGER, " +
+                "checklist TEXT NOT NULL DEFAULT '')"
         )
     }
 
@@ -43,6 +44,12 @@ class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", nu
             }
             try {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN remind_at INTEGER")
+            } catch (e: Exception) {
+            }
+        }
+        if (oldVersion < 4) {
+            try {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN checklist TEXT NOT NULL DEFAULT ''")
             } catch (e: Exception) {
             }
         }
@@ -69,6 +76,7 @@ class TaskRepository(context: Context) {
         val iRepeat = c.getColumnIndex("repeat_mode")
         val iRemind = c.getColumnIndex("remind_mode")
         val iRemindAt = c.getColumnIndex("remind_at")
+        val iChecklist = c.getColumnIndex("checklist")
         return Task(
             id = c.getString(iId),
             title = c.getString(iTitle),
@@ -85,7 +93,8 @@ class TaskRepository(context: Context) {
             syncKey = c.getString(iKey) ?: "ace-homework",
             repeat = if (iRepeat >= 0) (c.getString(iRepeat) ?: "none") else "none",
             remindMode = if (iRemind >= 0) (c.getString(iRemind) ?: "default") else "default",
-            remindAt = if (iRemindAt >= 0 && !c.isNull(iRemindAt)) c.getLong(iRemindAt) else null
+            remindAt = if (iRemindAt >= 0 && !c.isNull(iRemindAt)) c.getLong(iRemindAt) else null,
+            checklist = if (iChecklist >= 0) decodeChecklist(c.getString(iChecklist)) else emptyList()
         )
     }
 
@@ -133,6 +142,7 @@ class TaskRepository(context: Context) {
         v.put("repeat_mode", t.repeat)
         v.put("remind_mode", t.remindMode)
         if (t.remindAt == null) v.putNull("remind_at") else v.put("remind_at", t.remindAt)
+        v.put("checklist", encodeChecklist(t.checklist))
         helper.writableDatabase.insertWithOnConflict("tasks", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
