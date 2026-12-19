@@ -308,6 +308,9 @@ class AppState(context: Context) {
             dirty = true
         )
         tasks = tasks.map { if (it.id == updated.id) updated else it }
+        if (updated.checklist.isNotEmpty() && updated.checklist.all { it.done }) {
+            event = UiEvent("All steps done", false)
+        }
         scope.launch {
             withContext(Dispatchers.IO) { repo.upsert(updated) }
             val list = withContext(Dispatchers.IO) { repo.all() }
