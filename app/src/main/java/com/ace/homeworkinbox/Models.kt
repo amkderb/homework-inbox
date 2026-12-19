@@ -9,6 +9,8 @@ import androidx.compose.ui.graphics.toArgb
 import org.json.JSONArray
 import org.json.JSONObject
 
+data class CheckItem(val text: String, val done: Boolean = false)
+
 data class Task(
     val id: String,
     val title: String,
@@ -25,8 +27,36 @@ data class Task(
     val syncKey: String,
     val repeat: String = "none",
     val remindMode: String = "default",
-    val remindAt: Long? = null
+    val remindAt: Long? = null,
+    val checklist: List<CheckItem> = emptyList()
 )
+
+fun encodeChecklist(list: List<CheckItem>): String {
+    if (list.isEmpty()) return ""
+    val arr = JSONArray()
+    for (c in list) {
+        val o = JSONObject()
+        o.put("t", c.text)
+        o.put("d", c.done)
+        arr.put(o)
+    }
+    return arr.toString()
+}
+
+fun decodeChecklist(raw: String?): List<CheckItem> {
+    if (raw.isNullOrBlank()) return emptyList()
+    val out = ArrayList<CheckItem>()
+    try {
+        val arr = JSONArray(raw)
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val text = o.optString("t", "").trim()
+            if (text.isNotEmpty()) out.add(CheckItem(text, o.optBoolean("d", false)))
+        }
+    } catch (e: Exception) {
+    }
+    return out
+}
 
 data class SubjectInfo(val name: String, val color: Color)
 
