@@ -134,7 +134,9 @@ class ReminderReceiver : BroadcastReceiver() {
         val act = intent.action
         if (act == Reminders.ACTION_DONE) {
             if (!t.deleted) {
-                repo.upsert(t.copy(done = true, updatedAt = System.currentTimeMillis(), dirty = true))
+                val now = System.currentTimeMillis()
+                repo.upsert(t.copy(done = true, updatedAt = now, dirty = true))
+                spawnNextCopy(repo, t, now)
             }
             Notifications.cancel(app, t.id)
             Reminders.scheduleAll(app, repo.all())

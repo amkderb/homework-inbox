@@ -11,6 +11,7 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 fun startOfDay(millis: Long): Long {
     val c = Calendar.getInstance()
@@ -141,5 +142,65 @@ fun saveImageToFiles(context: Context, uri: Uri): String? {
         out.absolutePath
     } catch (e: Exception) {
         null
+    }
+}
+
+fun repeatLabel(rule: String): String = when (rule) {
+    "daily" -> "Daily"
+    "weekly" -> "Weekly"
+    "monthly" -> "Monthly"
+    else -> "Once"
+}
+
+fun advanceRepeat(dueAt: Long, rule: String): Long? {
+    var unit = Calendar.DAY_OF_YEAR
+    var step = 1
+    when (rule) {
+        "daily" -> { unit = Calendar.DAY_OF_YEAR; step = 1 }
+        "weekly" -> { unit = Calendar.DAY_OF_YEAR; step = 7 }
+        "monthly" -> { unit = Calendar.MONTH; step = 1 }
+        else -> return null
+    }
+    val cal = Calendar.getInstance()
+    cal.timeInMillis = dueAt
+    cal.add(unit, step)
+    val now = System.currentTimeMillis()
+    var guard = 0
+    while (cal.timeInMillis <= now && guard < 500) {
+        cal.add(unit, step)
+        guard++
+    }
+    return cal.timeInMillis
+}
+
+fun spawnNextCopy(repo: TaskRepository, t: Task, now: Long): Task? {
+    if (t.repeat == "none" || t.dueAt == null) return null
+    val nextDue = advanceRepeat(t.dueAt, t.repeat) ?: return null
+    val next = Task(
+        id = UUID.randomUUID().toString(),
+        title = t.title,
+        subject = t.subject,
+        dueAt = nextDue,
+        note = t.note,
+        done = false,
+        priority = t.priority,
+        updatedAt = now,
+        deleted = false,
+        source = t.source,
+        photo = null,
+        dirty = true,
+        syncKey = t.syncKey,
+        repeat = t.repeat
+    )
+    repo.upsert(next)
+    return next
+}
+
+fun deletePhotoFile(path: String?) {
+    if (path.isNullOrBlank()) return
+    try {
+        val f = File(path)
+        if (f.exists()) f.delete()
+    } catch (e: Exception) {
     }
 }

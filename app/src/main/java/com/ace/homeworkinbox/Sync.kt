@@ -44,7 +44,7 @@ class SyncEngine(context: Context) {
             val r = remoteById[t.id]
             if (t.dirty) {
                 if (r != null && r.updatedAt > t.updatedAt) {
-                    repo.upsert(r.copy(photo = t.photo, dirty = false))
+                    repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, dirty = false))
                     down++
                 } else {
                     push(t, code)
@@ -56,7 +56,7 @@ class SyncEngine(context: Context) {
                 repo.markClean(t.id)
                 up++
             } else if (r.updatedAt > t.updatedAt) {
-                repo.upsert(r.copy(photo = t.photo, dirty = false))
+                repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, dirty = false))
                 down++
             }
         }

@@ -46,6 +46,10 @@ sleep 1.5
 adb exec-out screencap -p > "$OUT/03-typed.png"
 dump ui-03-typed.xml
 
+# Pick a repeat rule
+python3 .github/scripts/tap.py text "Daily" || echo "repeat chip not found"
+sleep 1
+
 # Save
 python3 .github/scripts/tap.py text "Save task" || echo "save button not found"
 sleep 2
@@ -63,6 +67,12 @@ if grep -qi 'text="[^"]*due tomorrow[^"]*"' "$OUT/ui-04-added.xml"; then
   exit 1
 fi
 echo "LIVE DATE OK"
+if ! grep -q "Daily" "$OUT/ui-04-added.xml"; then
+  echo "REPEAT: repeat badge not shown"
+  grep -o 'text="[^"]*"' "$OUT/ui-04-added.xml" | head -n 60
+  exit 1
+fi
+echo "REPEAT BADGE OK"
 
 # Tick it done
 python3 .github/scripts/tap.py text "Mark done" || echo "mark done not found"
@@ -71,6 +81,14 @@ adb exec-out screencap -p > "$OUT/05-ticked.png"
 sleep 2
 adb exec-out screencap -p > "$OUT/06-after-tick.png"
 dump ui-06-after-tick.xml
+
+# A repeating task must spawn the next copy when ticked done
+if ! grep -q 'text="Maths workbook page 42"' "$OUT/ui-06-after-tick.xml"; then
+  echo "REPEAT: next copy missing after tick"
+  grep -o 'text="[^"]*"' "$OUT/ui-06-after-tick.xml" | head -n 60
+  exit 1
+fi
+echo "REPEAT NEXT COPY OK"
 
 # Look around: Settings tab, Today tab, back to Inbox
 python3 .github/scripts/tap.py text "Settings tab" || echo "settings tab not found"
@@ -107,6 +125,30 @@ python3 .github/scripts/tap.py text "Inbox tab" || echo "inbox tab not found"
 sleep 2
 adb exec-out screencap -p > "$OUT/09-inbox-again.png"
 dump ui-09-inbox-again.xml
+
+# App shortcuts: Today and New task deep links
+adb shell am start -a android.intent.action.VIEW -n com.ace.homeworkinbox/.MainActivity --es shortcut today
+sleep 3
+adb exec-out screencap -p > "$OUT/11-shortcut-today.png"
+dump ui-11-shortcut-today.xml
+if ! grep -q 'text="This week"' "$OUT/ui-11-shortcut-today.xml"; then
+  echo "SHORTCUT: today screen did not open"
+  grep -o 'text="[^"]*"' "$OUT/ui-11-shortcut-today.xml" | head -n 40
+  exit 1
+fi
+echo "SHORTCUT TODAY OK"
+adb shell am start -a android.intent.action.VIEW -n com.ace.homeworkinbox/.MainActivity --es shortcut new_task
+sleep 3
+adb exec-out screencap -p > "$OUT/12-shortcut-new-task.png"
+dump ui-12-shortcut-new-task.xml
+if ! grep -q 'text="New task"' "$OUT/ui-12-shortcut-new-task.xml"; then
+  echo "SHORTCUT: new task sheet did not open"
+  grep -o 'text="[^"]*"' "$OUT/ui-12-shortcut-new-task.xml" | head -n 40
+  exit 1
+fi
+echo "SHORTCUT NEW TASK OK"
+adb shell input keyevent 4
+sleep 1
 
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: FATAL" "$OUT/logcat.txt" >/dev/null; then

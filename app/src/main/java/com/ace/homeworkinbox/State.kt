@@ -10,6 +10,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.Calendar
 import java.util.UUID
 
 data class UiEvent(val text: String, val canUndo: Boolean, val stamp: Long = System.nanoTime())
@@ -30,6 +31,7 @@ class AppState(context: Context) {
     var searchCode by mutableStateOf(Prefs.syncCode(appContext))
     var justTicked by mutableStateOf<Set<String>>(emptySet())
     private var undoTask: Task? = null
+    private var undoSpawnId: String? = null
 
     private fun initialSyncStatus(): String {
         val last = Prefs.lastSync(appContext)
@@ -80,7 +82,7 @@ class AppState(context: Context) {
         }
     }
 
-    fun addTask(title: String, subject: String, dueAt: Long?, note: String, priority: Int, photo: String?) {
+    fun addTask(title: String, subject: String, dueAt: Long?, note: String, priority: Int, photo: String?, repeat: String = "none") {
         val now = System.currentTimeMillis()
         val t = Task(
             id = UUID.randomUUID().toString(),
@@ -95,22 +97,34 @@ class AppState(context: Context) {
             source = null,
             photo = photo,
             dirty = true,
-            syncKey = Prefs.syncCode(appContext)
+            syncKey = Prefs.syncCode(appContext),
+            repeat = repeat
         )
         persist(t, "Task added")
     }
 
     fun updateTask(t: Task) {
+        val old = tasks.firstOrNull { it.id == t.id }
+        val oldPhoto = old?.photo
+        if (oldPhoto != null && oldPhoto != t.photo) {
+            scope.launch {
+                withContext(Dispatchers.IO) { deletePhotoFile(oldPhoto) }
+            }
+        }
         persist(t.copy(updatedAt = System.currentTimeMillis(), dirty = true), "Task saved")
     }
 
-    private fun persist(t: Task, msg: String) {
+    private fun persist(t: Task, msg: String, removeId: String? = null) {
         undoTask = null
+        undoSpawnId = null
         justTicked = emptySet()
-        tasks = tasks.filter { it.id != t.id } + t
+        tasks = tasks.filter { it.id != t.id && it.id != removeId } + t
         event = UiEvent(msg, false)
         scope.launch {
-            withContext(Dispatchers.IO) { repo.upsert(t) }
+            withContext(Dispatchers.IO) {
+                if (removeId != null) repo.deleteHard(removeId)
+                repo.upsert(t)
+            }
             val list = withContext(Dispatchers.IO) { repo.all() }
             tasks = list
             withContext(Dispatchers.IO) {
@@ -123,11 +137,19 @@ class AppState(context: Context) {
     fun toggleDone(t: Task) {
         val now = System.currentTimeMillis()
         undoTask = t
+        undoSpawnId = null
         if (!t.done) {
             justTicked = justTicked + t.id
             val updated = t.copy(done = true, updatedAt = now, dirty = true)
             scope.launch {
-                withContext(Dispatchers.IO) { repo.upsert(updated) }
+                var spawnedId: String? = null
+                withContext(Dispatchers.IO) {
+                    repo.upsert(updated)
+                    if (updated.repeat != "none" && updated.dueAt != null) {
+                        spawnedId = spawnNextCopy(repo, updated, now)?.id
+                    }
+                }
+                undoSpawnId = spawnedId
                 delay(900)
                 justTicked = justTicked - t.id
                 val list = withContext(Dispatchers.IO) { repo.all() }
@@ -155,11 +177,15 @@ class AppState(context: Context) {
     }
 
     fun deleteTask(t: Task) {
-        undoTask = t
-        val tomb = t.copy(deleted = true, updatedAt = System.currentTimeMillis(), dirty = true)
+        undoTask = if (t.photo != null) t.copy(photo = null) else t
+        undoSpawnId = null
+        val tomb = t.copy(deleted = true, updatedAt = System.currentTimeMillis(), dirty = true, photo = null)
         tasks = tasks.filter { it.id != t.id }
         scope.launch {
-            withContext(Dispatchers.IO) { repo.upsert(tomb) }
+            withContext(Dispatchers.IO) {
+                repo.upsert(tomb)
+                deletePhotoFile(t.photo)
+            }
             val list = withContext(Dispatchers.IO) { repo.all() }
             tasks = list
             withContext(Dispatchers.IO) {
@@ -173,8 +199,77 @@ class AppState(context: Context) {
     fun undoLast() {
         val prev = undoTask ?: return
         undoTask = null
+        val spawned = undoSpawnId
+        undoSpawnId = null
         justTicked = emptySet()
-        persist(prev.copy(updatedAt = System.currentTimeMillis(), dirty = true), "Undone")
+        persist(prev.copy(updatedAt = System.currentTimeMillis(), dirty = true), "Undone", spawned)
+    }
+
+    fun rescheduleOverdue() {
+        val now = System.currentTimeMillis()
+        val todayStart = startOfDay(now)
+        val overdue = tasks.filter { !it.deleted && !it.done && it.dueAt != null && it.dueAt < now }
+        if (overdue.isEmpty()) {
+            event = UiEvent("Nothing overdue", false)
+            return
+        }
+        val updated = ArrayList<Task>()
+        for (t in overdue) {
+            val d = t.dueAt ?: continue
+            val at = if (isAllDay(d)) {
+                setTimeOfDay(todayStart, 23, 59)
+            } else {
+                val c = Calendar.getInstance()
+                c.timeInMillis = d
+                val same = setTimeOfDay(todayStart, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+                if (same <= now) setTimeOfDay(todayStart, 23, 59) else same
+            }
+            updated.add(t.copy(dueAt = at, updatedAt = now, dirty = true))
+        }
+        undoTask = null
+        undoSpawnId = null
+        justTicked = emptySet()
+        tasks = tasks.map { cur ->
+            val u = updated.firstOrNull { it.id == cur.id }
+            u ?: cur
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                for (t in updated) repo.upsert(t)
+            }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+            event = UiEvent(updated.size.toString() + " moved to today", false)
+        }
+    }
+
+    fun clearArchive() {
+        val now = System.currentTimeMillis()
+        val doneTasks = tasks.filter { !it.deleted && it.done }
+        if (doneTasks.isEmpty()) return
+        undoTask = null
+        undoSpawnId = null
+        justTicked = emptySet()
+        tasks = tasks.filter { !(!it.deleted && it.done) }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                for (t in doneTasks) {
+                    repo.upsert(t.copy(deleted = true, updatedAt = now, dirty = true, photo = null))
+                    deletePhotoFile(t.photo)
+                }
+            }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+            event = UiEvent("Archive cleared", false)
+        }
     }
 
     fun pickAccent(argb: Int) {

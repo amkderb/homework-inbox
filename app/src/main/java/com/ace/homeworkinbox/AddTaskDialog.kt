@@ -86,6 +86,7 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
     var dueAt by remember { mutableStateOf(existing?.dueAt ?: parsedPrefill?.dueAt) }
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var priority by remember { mutableStateOf(existing?.priority ?: 1) }
+    var repeat by remember { mutableStateOf(existing?.repeat ?: "none") }
     var photo by remember { mutableStateOf(existing?.photo) }
     var showCalendar by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -176,7 +177,7 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                     val clean = p?.title?.trim().orEmpty()
                                     val finalTitle = if (clean.isNotEmpty()) clean else title.trim()
                                     val finalDue = if (!dueTouched) p?.dueAt else dueAt
-                                    state.addTask(finalTitle, subject, finalDue, note, priority, photo)
+                                    state.addTask(finalTitle, subject, finalDue, note, priority, photo, repeat)
                                 } else {
                                     state.updateTask(
                                         existing.copy(
@@ -185,7 +186,8 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                             dueAt = dueAt,
                                             note = note,
                                             priority = priority,
-                                            photo = photo
+                                            photo = photo,
+                                            repeat = repeat
                                         )
                                     )
                                 }
@@ -270,7 +272,7 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                         QuickChip("Pick date", showCalendar, accent) { showCalendar = true }
                         QuickChip("No date", dueAt == null, accent) { dueTouched = true; dueAt = null }
                     }
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(8.dp))
                     Text(
                         if (dueAt == null) "No due date" else "Due " + dueText(dueAt, System.currentTimeMillis()),
                         color = accent,
@@ -319,6 +321,26 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                         QuickChip("Low", priority == 0, accent) { priority = 0 }
                         QuickChip("Normal", priority == 1, accent) { priority = 1 }
                         QuickChip("High", priority == 2, accent) { priority = 2 }
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("Repeat", color = HWColors.Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        QuickChip("Once", repeat == "none", accent) { repeat = "none" }
+                        QuickChip("Daily", repeat == "daily", accent) { repeat = "daily" }
+                        QuickChip("Weekly", repeat == "weekly", accent) { repeat = "weekly" }
+                        QuickChip("Monthly", repeat == "monthly", accent) { repeat = "monthly" }
+                    }
+                    if (repeat != "none") {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Ticking it done adds the next " + repeatLabel(repeat).lowercase() + " copy",
+                            color = HWColors.Muted,
+                            fontSize = 11.sp
+                        )
                     }
                     Spacer(Modifier.height(12.dp))
                     OutlinedTextField(

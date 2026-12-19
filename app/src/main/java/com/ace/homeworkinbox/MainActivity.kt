@@ -46,18 +46,22 @@ import androidx.core.content.ContextCompat
 
 class MainActivity : ComponentActivity() {
     private val sharedText = mutableStateOf<String?>(null)
+    private val shortcut = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Notifications.ensureChannels(this)
         readShare(intent)
+        readShortcut(intent)
         val appContext = applicationContext
         setContent {
             val state = remember { AppState(appContext) }
             HomeworkApp(
                 state = state,
                 initialShared = sharedText.value,
-                onSharedConsumed = { sharedText.value = null }
+                onSharedConsumed = { sharedText.value = null },
+                initialShortcut = shortcut.value,
+                onShortcutConsumed = { shortcut.value = null }
             )
         }
     }
@@ -65,6 +69,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readShare(intent)
+        readShortcut(intent)
     }
 
     private fun readShare(intent: Intent?) {
@@ -75,10 +80,28 @@ class MainActivity : ComponentActivity() {
             if (!text.isNullOrBlank()) sharedText.value = text
         }
     }
+
+    private fun readShortcut(intent: Intent?) {
+        if (intent == null) return
+        val s = intent.getStringExtra("shortcut")
+        if (!s.isNullOrBlank()) {
+            shortcut.value = s
+            intent.removeExtra("shortcut")
+        } else if (intent.getBooleanExtra("open_add", false)) {
+            shortcut.value = "new_task"
+            intent.removeExtra("open_add")
+        }
+    }
 }
 
 @Composable
-fun HomeworkApp(state: AppState, initialShared: String?, onSharedConsumed: () -> Unit) {
+fun HomeworkApp(
+    state: AppState,
+    initialShared: String?,
+    onSharedConsumed: () -> Unit,
+    initialShortcut: String? = null,
+    onShortcutConsumed: () -> Unit = {}
+) {
     val context = LocalContext.current
     val snack = remember { SnackbarHostState() }
     var tab by remember { mutableStateOf(0) }
@@ -100,6 +123,19 @@ fun HomeworkApp(state: AppState, initialShared: String?, onSharedConsumed: () ->
             editing = null
             adding = true
             onSharedConsumed()
+        }
+    }
+    LaunchedEffect(initialShortcut) {
+        val s = initialShortcut
+        if (!s.isNullOrBlank()) {
+            if (s == "today") {
+                tab = 1
+            } else if (s == "new_task") {
+                editing = null
+                prefill = null
+                adding = true
+            }
+            onShortcutConsumed()
         }
     }
     LaunchedEffect(state.event?.stamp) {

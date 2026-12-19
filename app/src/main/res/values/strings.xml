@@ -2,4 +2,8 @@
 <resources>
     <string name="app_name">Homework Inbox</string>
     <string name="widget_desc">Today and tomorrow\'s homework</string>
+    <string name="shortcut_new_short">New task</string>
+    <string name="shortcut_new_long">Add a homework task</string>
+    <string name="shortcut_today_short">Today</string>
+    <string name="shortcut_today_long">Today\'s homework</string>
 </resources>

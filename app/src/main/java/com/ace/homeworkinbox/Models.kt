@@ -15,7 +15,8 @@ data class Task(
     val source: String?,
     val photo: String?,
     val dirty: Boolean,
-    val syncKey: String
+    val syncKey: String,
+    val repeat: String = "none"
 )
 
 data class SubjectInfo(val name: String, val color: Color)

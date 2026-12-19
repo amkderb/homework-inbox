@@ -3,15 +3,15 @@
 The app syncs with the same Supabase project as WestConnect through PostgREST.
 
 - Project URL: https://wwomsattpwhyddvweutj.supabase.co
-- Publishable key: sb_publishable_MyAImVTkCJxN6d0EsT3w3g_A9vxtc-V
+- Publishable key: sb_publishable_MyAImVTKcJxN6d0EsT3w3g_A9vxtc-V
 - Table: public.homework_tasks
 - Default sync code (column sync_key): ace-homework
 
 Every request needs these headers:
 
 ```
-apikey: sb_publishable_MyAImVTkCJxN6d0EsT3w3g_A9vxtc-V
-Authorization: Bearer sb_publishable_MyAImVTkCJxN6d0EsT3w3g_A9vxtc-V
+apikey: sb_publishable_MyAImVTKcJxN6d0EsT3w3g_A9vxtc-V
+Authorization: Bearer sb_publishable_MyAImVTKcJxN6d0EsT3w3g_A9vxtc-V
 Content-Type: application/json
 ```
 

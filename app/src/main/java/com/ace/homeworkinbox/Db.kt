@@ -6,7 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", null, 1) {
+class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE tasks (" +
@@ -22,11 +22,18 @@ class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", nu
                 "source TEXT, " +
                 "photo TEXT, " +
                 "dirty INTEGER NOT NULL DEFAULT 0, " +
-                "sync_key TEXT NOT NULL DEFAULT 'ace-homework')"
+                "sync_key TEXT NOT NULL DEFAULT 'ace-homework', " +
+                "repeat_mode TEXT NOT NULL DEFAULT 'none')"
         )
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) {
+            try {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN repeat_mode TEXT NOT NULL DEFAULT 'none'")
+            } catch (e: Exception) {
+            }
+        }
     }
 }
 
@@ -47,6 +54,7 @@ class TaskRepository(context: Context) {
         val iPhoto = c.getColumnIndexOrThrow("photo")
         val iDirty = c.getColumnIndexOrThrow("dirty")
         val iKey = c.getColumnIndexOrThrow("sync_key")
+        val iRepeat = c.getColumnIndex("repeat_mode")
         return Task(
             id = c.getString(iId),
             title = c.getString(iTitle),
@@ -60,7 +68,8 @@ class TaskRepository(context: Context) {
             source = if (c.isNull(iSrc)) null else c.getString(iSrc),
             photo = if (c.isNull(iPhoto)) null else c.getString(iPhoto),
             dirty = c.getInt(iDirty) != 0,
-            syncKey = c.getString(iKey) ?: "ace-homework"
+            syncKey = c.getString(iKey) ?: "ace-homework",
+            repeat = if (iRepeat >= 0) (c.getString(iRepeat) ?: "none") else "none"
         )
     }
 
@@ -105,7 +114,12 @@ class TaskRepository(context: Context) {
         if (t.photo == null) v.putNull("photo") else v.put("photo", t.photo)
         v.put("dirty", if (t.dirty) 1 else 0)
         v.put("sync_key", t.syncKey)
+        v.put("repeat_mode", t.repeat)
         helper.writableDatabase.insertWithOnConflict("tasks", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+    }
+
+    fun deleteHard(id: String) {
+        helper.writableDatabase.delete("tasks", "id = ?", arrayOf(id))
     }
 
     fun markClean(id: String) {

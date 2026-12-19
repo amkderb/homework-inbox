@@ -28,7 +28,9 @@ class HomeworkWidgetProvider : AppWidgetProvider() {
                         val repo = TaskRepository(app)
                         val t = repo.findById(taskId)
                         if (t != null) {
-                            repo.upsert(t.copy(done = true, updatedAt = System.currentTimeMillis(), dirty = true))
+                            val now = System.currentTimeMillis()
+                            repo.upsert(t.copy(done = true, updatedAt = now, dirty = true))
+                            spawnNextCopy(repo, t, now)
                             Notifications.cancel(app, t.id)
                             Reminders.scheduleAll(app, repo.all())
                         }
@@ -66,11 +68,19 @@ object HomeWidget {
         val repo = TaskRepository(context)
         val now = System.currentTimeMillis()
         val all = repo.all().filter { !it.done && !it.deleted }
+        val opts = mgr.getAppWidgetOptions(widgetId)
+        val minH = if (opts != null) opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0) else 0
+        val maxRows = when {
+            minH <= 140 -> 2
+            minH in 141..220 -> 3
+            minH in 221..300 -> 4
+            else -> 5
+        }
         val tasks = all.sortedWith(
             compareBy<Task> { it.dueAt == null }
                 .thenBy { it.dueAt ?: Long.MAX_VALUE }
                 .thenByDescending { it.priority }
-        ).take(5)
+        ).take(maxRows)
         val rv = RemoteViews(context.packageName, R.layout.widget_homework)
         val todayCount = all.count { it.dueAt != null && startOfDay(it.dueAt) == startOfDay(now) }
         rv.setTextViewText(R.id.w_count, if (todayCount > 0) todayCount.toString() + " due today" else all.size.toString() + " open")
@@ -79,6 +89,12 @@ object HomeWidget {
         val openPi = PendingIntent.getActivity(context, widgetId, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         rv.setOnClickPendingIntent(R.id.w_header, openPi)
         rv.setOnClickPendingIntent(R.id.w_empty, openPi)
+        val addIntent = Intent(context, MainActivity::class.java)
+        addIntent.putExtra("open_add", true)
+        addIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val addPi = PendingIntent.getActivity(context, widgetId * 100 + 7, addIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        rv.setOnClickPendingIntent(R.id.w_add, addPi)
+        rv.setTextColor(R.id.w_add, Prefs.accent(context))
 
         if (tasks.isEmpty()) {
             rv.setViewVisibility(R.id.w_empty, View.VISIBLE)
@@ -96,6 +112,7 @@ object HomeWidget {
                 val dueLabel = if (t.dueAt == null) "No date" else dayLabel(t.dueAt, now) + timeSuffix(t.dueAt)
                 rv.setTextViewText(subIds[i], t.subject + " \u00b7 " + dueLabel)
                 rv.setTextColor(subIds[i], if (overdue) 0xFFFF5B6E.toInt() else 0xFF8C96AD.toInt())
+                rv.setViewVisibility(subIds[i], if (maxRows <= 2) View.GONE else View.VISIBLE)
                 val i2 = Intent(context, HomeworkWidgetProvider::class.java)
                 i2.action = ACTION_TOGGLE
                 i2.putExtra("task_id", t.id)
@@ -109,6 +126,7 @@ object HomeWidget {
                 rv.setOnClickPendingIntent(rowIds[i], pi)
             } else {
                 rv.setViewVisibility(rowIds[i], View.GONE)
+                rv.setViewVisibility(subIds[i], View.VISIBLE)
             }
         }
         mgr.updateAppWidget(widgetId, rv)

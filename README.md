@@ -14,12 +14,33 @@ Supabase project so Pally can add and tick tasks directly.
 - Add / edit / delete with a spring tick animation, undo snackbar, archive of done items.
 - Week strip with dots for days that have tasks; tap a day to filter.
 - Today screen: overdue, today, tomorrow with counts.
-- Quick add from the share sheet (share text into the app) and date detection in typed text such as "due Monday", "due tomorrow", "due 20/12", "due dec 20", "due friday at 5pm".
-- Home-screen widget listing up to 5 upcoming tasks; tap a row to tick it done; updates on every change.
-- Reminders: evening-before and morning-of notifications (times editable in Settings), boot restore, silent option.
+- Quick add from the share sheet (share text into the app) and live date detection while you type: "due Monday", "due tomorrow", "due 20/12", "due dec 20", "due friday at 5pm", "next week", "in 3 days", "on sunday at 6pm". The date phrase is stripped from the title when saved.
+- Home screen header shows the last sync result (Synced 9:41 PM, or the error in red).
+- Today screen shows a This week progress bar.
+- Home-screen widget listing upcoming tasks, resizable down to 2 rows (shows as many as fit), a + button to add a task, tap a row to tick it done; updates on every change.
+- Reminders: evening-before, morning-of and due-in-1-hour notifications (times editable in Settings), a due-now fallback for a task added for later today, Mark done and Snooze 1h buttons on the notification, boot restore, silent option.
+- Repeating tasks (Once / Daily / Weekly / Monthly): ticking one done adds the next copy, from the app, the widget or the notification.
+- App long-press shortcuts: New task and Today.
+- Overdue section: one-tap "Move to today" on both Inbox and Today.
+- Deleting a task deletes its photo file; replacing or removing a photo deletes the old file. Archive has a Clear archive chip.
 - Search, subject filter, done archive, manual Sync button and auto sync on open.
-- Settings: sync code (default ace-homework), reminder times, sound switch, accent colour swatches + hex, sync status.
-- Offline-first sync with Supabase (last write wins by updated_at, deletes as tombstones).
+- Settings: sync code (default ace-homework), reminder times, sound switch, accent colour swatches + hex, sync status, share the open task list.
+- Offline-first sync with Supabase (last write wins by updated_at, deletes as tombstones). Repeat rule is kept on the phone only.
+
+## Version notes
+
+### 1.2
+- Tick animation, subject auto-detect, +-15 minute time steppers, tap a photo to open it large, Later this week section on Today, Send test reminder button, clear search button.
+- Live date detection now covers on sunday at 6pm, in 3 days, next week; the date phrase is stripped from the title when saved.
+- Home screen header shows the last sync result; Today screen shows a This week progress bar.
+
+### 1.3
+- App long-press shortcuts: New task (opens the add sheet) and Today.
+- One-tap Move to today on the Overdue section header (Inbox and Today): keeps each task's time, or sets 11:59 PM if that time has passed.
+- Repeating tasks: Once / Daily / Weekly / Monthly in the add and edit sheet, badge on the card, next copy spawned when ticked done (also from widget and notification); undo removes the spawned copy too.
+- Deleting a task deletes its photo file; editing away a photo deletes the old one; Clear archive chip in the archive.
+- Widget resizes down to 2 rows (about 110dp tall) and shows as many tasks as fit, with a + button that opens the add sheet.
+- Fixed the Due summary spacing under the Due chips in the add sheet.
 
 ## Files
 

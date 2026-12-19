@@ -130,6 +130,15 @@ fun TaskCard(t: Task, accent: Color, now: Long, ticked: Boolean = false, onClick
                         fontWeight = if (overdue) FontWeight.Bold else FontWeight.Normal
                     )
                 }
+                if (t.repeat != "none") {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "\u21bb " + repeatLabel(t.repeat),
+                        color = accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
                 if (t.priority >= 2) {
                     Spacer(Modifier.width(8.dp))
                     Text("HIGH", color = HWColors.Amber, fontSize = 11.sp, fontWeight = FontWeight.Bold)

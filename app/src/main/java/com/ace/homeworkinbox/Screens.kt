@@ -178,6 +178,10 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Chip("Archive (" + active.count { it.done } + ")", archive, accent) { archive = !archive }
+                    if (archive && active.any { it.done }) {
+                        Spacer(Modifier.width(8.dp))
+                        Chip("Clear archive", false, accent) { state.clearArchive() }
+                    }
                     if (selectedDay != null) {
                         Spacer(Modifier.width(8.dp))
                         Chip("Clear day", false, accent) { selectedDay = null }
@@ -206,7 +210,15 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
             }
         }
         for (sec in sections) {
-            item(key = "header-" + sec.label) { SectionHeader(sec.label, sec.color, sec.tasks.size) }
+            item(key = "header-" + sec.label) {
+                if (sec.label == "Overdue") {
+                    SectionHeader(sec.label, sec.color, sec.tasks.size, action = {
+                        Chip("Move to today", false, accent) { state.rescheduleOverdue() }
+                    })
+                } else {
+                    SectionHeader(sec.label, sec.color, sec.tasks.size)
+                }
+            }
             items(sec.tasks, key = { it.id }) { t ->
                 TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
             }
@@ -298,7 +310,15 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
             }
         }
         for (sec in sections) {
-            item(key = "t-header-" + sec.label) { SectionHeader(sec.label, sec.color, sec.tasks.size) }
+            item(key = "t-header-" + sec.label) {
+                if (sec.label == "Overdue") {
+                    SectionHeader(sec.label, sec.color, sec.tasks.size, action = {
+                        Chip("Move to today", false, accent) { state.rescheduleOverdue() }
+                    })
+                } else {
+                    SectionHeader(sec.label, sec.color, sec.tasks.size)
+                }
+            }
             items(sec.tasks, key = { "t-" + it.id }) { t ->
                 TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
             }
@@ -426,7 +446,7 @@ fun Chip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
 }
 
 @Composable
-fun SectionHeader(label: String, color: Color, count: Int) {
+fun SectionHeader(label: String, color: Color, count: Int, action: (@Composable () -> Unit)? = null) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -436,6 +456,10 @@ fun SectionHeader(label: String, color: Color, count: Int) {
         Text(label, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
         Spacer(Modifier.width(8.dp))
         Text(count.toString(), color = HWColors.Muted, fontSize = 12.sp)
+        if (action != null) {
+            Spacer(Modifier.weight(1f))
+            action()
+        }
     }
 }
 
