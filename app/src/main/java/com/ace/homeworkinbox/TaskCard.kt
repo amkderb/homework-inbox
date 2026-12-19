@@ -48,7 +48,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun TaskCard(t: Task, accent: Color, now: Long, ticked: Boolean = false, onClick: () -> Unit, onToggle: () -> Unit) {
+fun TaskCard(
+    t: Task,
+    accent: Color,
+    now: Long,
+    ticked: Boolean = false,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onClick: () -> Unit,
+    onSelectToggle: (() -> Unit)? = null,
+    onToggle: () -> Unit
+) {
     val showDone = t.done || ticked
     val overdue = t.dueAt != null && !showDone && t.dueAt < now
     val tick = remember { Animatable(if (showDone) 1f else 0f) }
@@ -69,36 +79,64 @@ fun TaskCard(t: Task, accent: Color, now: Long, ticked: Boolean = false, onClick
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 5.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(HWColors.Card)
-            .border(1.dp, HWColors.Border, RoundedCornerShape(14.dp))
-            .clickable { onClick() }
+            .background(if (selected) accent.copy(alpha = 0.12f) else HWColors.Card)
+            .border(1.dp, if (selected) accent else HWColors.Border, RoundedCornerShape(14.dp))
+            .clickable { if (selectionMode) onSelectToggle?.invoke() else onClick() }
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
-                .clickable { onToggle() }
-                .semantics { contentDescription = if (showDone) "Mark not done" else "Mark done" },
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.size(24.dp)) {
-                val sw = 2.dp.toPx()
-                val r = size.minDimension / 2f - sw / 2f
-                if (showDone) {
-                    drawCircle(color = accent, radius = size.minDimension / 2f)
-                } else {
-                    drawCircle(color = HWColors.Muted, radius = r, style = Stroke(width = sw))
+        if (selectionMode) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable { onSelectToggle?.invoke() }
+                    .semantics { contentDescription = if (selected) "Deselect task" else "Select task" },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.size(24.dp)) {
+                    val sw = 2.dp.toPx()
+                    val r = size.minDimension / 2f - sw / 2f
+                    if (selected) {
+                        drawCircle(color = accent, radius = size.minDimension / 2f)
+                    } else {
+                        drawCircle(color = HWColors.Muted, radius = r, style = Stroke(width = sw))
+                    }
                 }
+                Text(
+                    text = "\u2713",
+                    color = Color(0xFF0A0C12),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.scale(if (selected) 1f else 0f)
+                )
             }
-            Text(
-                text = "\u2713",
-                color = Color(0xFF0A0C12),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.scale(tick.value)
-            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable { onToggle() }
+                    .semantics { contentDescription = if (showDone) "Mark not done" else "Mark done" },
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(modifier = Modifier.size(24.dp)) {
+                    val sw = 2.dp.toPx()
+                    val r = size.minDimension / 2f - sw / 2f
+                    if (showDone) {
+                        drawCircle(color = accent, radius = size.minDimension / 2f)
+                    } else {
+                        drawCircle(color = HWColors.Muted, radius = r, style = Stroke(width = sw))
+                    }
+                }
+                Text(
+                    text = "\u2713",
+                    color = Color(0xFF0A0C12),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.scale(tick.value)
+                )
+            }
         }
         Spacer(Modifier.width(10.dp))
         Column(modifier = Modifier.weight(1f)) {
@@ -137,6 +175,14 @@ fun TaskCard(t: Task, accent: Color, now: Long, ticked: Boolean = false, onClick
                         color = accent,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Bold
+                    )
+                }
+                if (t.remindMode != "default") {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (t.remindMode == "off") "no reminder" else "reminder set",
+                        color = if (t.remindMode == "off") HWColors.Muted else accent,
+                        fontSize = 11.sp
                     )
                 }
                 if (t.priority >= 2) {

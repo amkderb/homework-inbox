@@ -23,6 +23,8 @@ class AppState(context: Context) {
     var tasks by mutableStateOf<List<Task>>(emptyList())
     var syncing by mutableStateOf(false)
     var accent by mutableStateOf(Prefs.accent(appContext))
+    var amoled by mutableStateOf(Prefs.amoled(appContext))
+    var subjects by mutableStateOf(SubjectStore.all())
     var event by mutableStateOf<UiEvent?>(null)
     var syncStatus by mutableStateOf(initialSyncStatus())
     var syncOk by mutableStateOf<Boolean?>(null)
@@ -82,7 +84,17 @@ class AppState(context: Context) {
         }
     }
 
-    fun addTask(title: String, subject: String, dueAt: Long?, note: String, priority: Int, photo: String?, repeat: String = "none") {
+    fun addTask(
+        title: String,
+        subject: String,
+        dueAt: Long?,
+        note: String,
+        priority: Int,
+        photo: String?,
+        repeat: String = "none",
+        remindMode: String = "default",
+        remindAt: Long? = null
+    ) {
         val now = System.currentTimeMillis()
         val t = Task(
             id = UUID.randomUUID().toString(),
@@ -98,7 +110,9 @@ class AppState(context: Context) {
             photo = photo,
             dirty = true,
             syncKey = Prefs.syncCode(appContext),
-            repeat = repeat
+            repeat = repeat,
+            remindMode = remindMode,
+            remindAt = remindAt
         )
         persist(t, "Task added")
     }
@@ -173,6 +187,107 @@ class AppState(context: Context) {
                 }
                 event = UiEvent("Marked not done", true)
             }
+        }
+    }
+
+    fun completeMany(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val now = System.currentTimeMillis()
+        undoTask = null
+        undoSpawnId = null
+        justTicked = emptySet()
+        val targets = tasks.filter { ids.contains(it.id) && !it.done && !it.deleted }
+        if (targets.isEmpty()) return
+        tasks = tasks.map { cur ->
+            if (ids.contains(cur.id) && !cur.done) cur.copy(done = true, updatedAt = now, dirty = true) else cur
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                for (t in targets) {
+                    val u = t.copy(done = true, updatedAt = now, dirty = true)
+                    repo.upsert(u)
+                    if (u.repeat != "none" && u.dueAt != null) spawnNextCopy(repo, u, now)
+                }
+            }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+            event = UiEvent(targets.size.toString() + " marked done", false)
+        }
+    }
+
+    fun deleteMany(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val now = System.currentTimeMillis()
+        undoTask = null
+        undoSpawnId = null
+        justTicked = emptySet()
+        val targets = tasks.filter { ids.contains(it.id) && !it.deleted }
+        if (targets.isEmpty()) return
+        tasks = tasks.filter { !ids.contains(it.id) }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                for (t in targets) {
+                    repo.upsert(t.copy(deleted = true, updatedAt = now, dirty = true, photo = null))
+                    deletePhotoFile(t.photo)
+                }
+            }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+            event = UiEvent(targets.size.toString() + " deleted", false)
+        }
+    }
+
+    fun moveManyToToday(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val todayStart = startOfDay(now)
+        undoTask = null
+        undoSpawnId = null
+        justTicked = emptySet()
+        val targets = tasks.filter { ids.contains(it.id) && !it.deleted && !it.done }
+        if (targets.isEmpty()) return
+        val updated = ArrayList<Task>()
+        for (t in targets) {
+            val d = t.dueAt
+            val at = when {
+                d == null -> setTimeOfDay(todayStart, 23, 59)
+                isAllDay(d) -> setTimeOfDay(todayStart, 23, 59)
+                else -> {
+                    val c = Calendar.getInstance()
+                    c.timeInMillis = d
+                    val same = setTimeOfDay(todayStart, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+                    if (same <= now) setTimeOfDay(todayStart, 23, 59) else same
+                }
+            }
+            if (at != d) updated.add(t.copy(dueAt = at, updatedAt = now, dirty = true))
+        }
+        if (updated.isEmpty()) {
+            event = UiEvent("Already today", false)
+            return
+        }
+        tasks = tasks.map { cur ->
+            val u = updated.firstOrNull { it.id == cur.id }
+            u ?: cur
+        }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                for (t in updated) repo.upsert(t)
+            }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+            event = UiEvent(updated.size.toString() + " moved to today", false)
         }
     }
 
@@ -275,6 +390,53 @@ class AppState(context: Context) {
     fun pickAccent(argb: Int) {
         accent = argb
         Prefs.setAccent(appContext, argb)
+    }
+
+    fun setAmoled(on: Boolean) {
+        amoled = on
+        Prefs.setAmoled(appContext, on)
+        HWColors.setAmoled(on)
+    }
+
+    fun addSubject(name: String, argb: Int): String? {
+        val err = SubjectStore.add(appContext, name, argb)
+        subjects = SubjectStore.all()
+        return err
+    }
+
+    fun removeSubject(name: String) {
+        if (SubjectStore.remove(appContext, name)) {
+            subjects = SubjectStore.all()
+            event = UiEvent("Subject removed", false)
+        }
+    }
+
+    fun refreshSubjects() {
+        subjects = SubjectStore.all()
+    }
+
+    fun importBackup(text: String) {
+        scope.launch {
+            val n = withContext(Dispatchers.IO) {
+                try {
+                    Backup.importJson(appContext, repo, text)
+                } catch (e: Exception) {
+                    -1
+                }
+            }
+            if (n < 0) {
+                event = UiEvent("Backup could not be read", false)
+                return@launch
+            }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+            event = UiEvent("Imported " + n + " tasks", false)
+            syncNow(true)
+        }
     }
 
     fun setSyncCode(code: String) {

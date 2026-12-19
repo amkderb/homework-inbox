@@ -23,6 +23,7 @@ object Reminders {
 
     fun scheduleAll(context: Context, tasks: List<Task>) {
         val app = context.applicationContext
+        SubjectStore.ensureLoaded(app)
         val am = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val eve = Prefs.eveMinutes(app)
         val morn = Prefs.mornMinutes(app)
@@ -33,8 +34,14 @@ object Reminders {
             cancel(app, am, t.id, "soon", 2)
             cancel(app, am, t.id, "now", 3)
             cancel(app, am, t.id, "snooze", 4)
+            cancel(app, am, t.id, "custom", 5)
             if (t.deleted || t.done || t.dueAt == null) continue
             val due = t.dueAt
+            if (due < now - 60000L && t.updatedAt < due - 60000L) {
+                ReminderLog.logMissedOnce(app, t, now)
+            }
+            val mode = t.remindMode
+            if (mode == "off") continue
             val cal = Calendar.getInstance()
             cal.timeInMillis = due
             val y = cal.get(Calendar.YEAR)
@@ -53,26 +60,60 @@ object Reminders {
             val mornAt = mornCal.timeInMillis
 
             var scheduled = 0
-            if (eveAt > now + 5000) {
-                setAlarm(app, am, eveAt, pending(app, t.id, "eve", 0))
-                scheduled++
-            }
-            if (mornAt > now + 5000) {
-                setAlarm(app, am, mornAt, pending(app, t.id, "due", 1))
-                scheduled++
-            }
-            if (!isAllDay(due)) {
-                val soonAt = due - 3600000L
-                val nearOther = Math.abs(soonAt - eveAt) < 1200000L || Math.abs(soonAt - mornAt) < 1200000L
-                if (soonAt > now + 5000 && !nearOther) {
-                    setAlarm(app, am, soonAt, pending(app, t.id, "soon", 2))
-                    scheduled++
+            when (mode) {
+                "custom" -> {
+                    val ra = t.remindAt
+                    if (ra != null && ra > now + 5000L) {
+                        setAlarm(app, am, ra, pending(app, t.id, "custom", 5))
+                        scheduled++
+                    }
+                }
+                "eve" -> {
+                    if (eveAt > now + 5000L) {
+                        setAlarm(app, am, eveAt, pending(app, t.id, "eve", 0))
+                        scheduled++
+                    }
+                }
+                "morning" -> {
+                    if (mornAt > now + 5000L) {
+                        setAlarm(app, am, mornAt, pending(app, t.id, "due", 1))
+                        scheduled++
+                    }
+                }
+                "before30" -> scheduled += scheduleBefore(app, am, t, due - 30 * 60000L, now)
+                "before60" -> scheduled += scheduleBefore(app, am, t, due - 60 * 60000L, now)
+                "before180" -> scheduled += scheduleBefore(app, am, t, due - 180 * 60000L, now)
+                else -> {
+                    if (eveAt > now + 5000) {
+                        setAlarm(app, am, eveAt, pending(app, t.id, "eve", 0))
+                        scheduled++
+                    }
+                    if (mornAt > now + 5000) {
+                        setAlarm(app, am, mornAt, pending(app, t.id, "due", 1))
+                        scheduled++
+                    }
+                    if (!isAllDay(due)) {
+                        val soonAt = due - 3600000L
+                        val nearOther = Math.abs(soonAt - eveAt) < 1200000L || Math.abs(soonAt - mornAt) < 1200000L
+                        if (soonAt > now + 5000 && !nearOther) {
+                            setAlarm(app, am, soonAt, pending(app, t.id, "soon", 2))
+                            scheduled++
+                        }
+                    }
                 }
             }
             if (scheduled == 0 && due > now + 5000) {
                 setAlarm(app, am, due, pending(app, t.id, "now", 3))
             }
         }
+    }
+
+    private fun scheduleBefore(context: Context, am: AlarmManager, t: Task, at: Long, now: Long): Int {
+        if (at > now + 5000L) {
+            setAlarm(context, am, at, pending(context, t.id, "soon", 2))
+            return 1
+        }
+        return 0
     }
 
     fun snooze(context: Context, t: Task, minutes: Int) {
@@ -159,6 +200,7 @@ class BootReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         Thread {
             try {
+                SubjectStore.ensureLoaded(app)
                 val repo = TaskRepository(app)
                 Reminders.scheduleAll(app, repo.all())
                 HomeWidget.updateAll(app)
@@ -178,7 +220,7 @@ object Notifications {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val on = NotificationChannel(CHANNEL_ON, "Task reminders", NotificationManager.IMPORTANCE_HIGH)
-        on.description = "Evening-before, morning-of and due-soon homework reminders"
+        on.description = "Evening-before, morning-of, custom and due-soon homework reminders"
         val off = NotificationChannel(CHANNEL_SILENT, "Task reminders (silent)", NotificationManager.IMPORTANCE_LOW)
         off.description = "Silent homework reminders"
         nm.createNotificationChannel(on)
@@ -194,6 +236,7 @@ object Notifications {
 
     fun showTask(context: Context, t: Task, kind: String) {
         ensureChannels(context)
+        SubjectStore.ensureLoaded(context)
         if (Build.VERSION.SDK_INT >= 33) {
             val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
             if (!ok) return
@@ -202,9 +245,10 @@ object Notifications {
         val title = when (kind) {
             "eve" -> "Due tomorrow: " + t.title
             "due" -> "Due today: " + t.title
-            "soon" -> "Due in 1 hour: " + t.title
+            "soon" -> "Due soon: " + t.title
             "snooze" -> "Still due: " + t.title
             "now" -> "Due now: " + t.title
+            "custom" -> "Reminder: " + t.title
             else -> "Due: " + t.title
         }
         val time = timeLabel(t.dueAt ?: System.currentTimeMillis())
@@ -228,6 +272,7 @@ object Notifications {
             .build()
         try {
             NotificationManagerCompat.from(context).notify(t.id.hashCode(), n)
+            ReminderLog.add(context, ReminderEntry(System.currentTimeMillis(), t.title, t.subject, kind, false))
         } catch (e: SecurityException) {
         }
     }

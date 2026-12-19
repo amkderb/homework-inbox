@@ -6,7 +6,7 @@ import android.database.Cursor
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", null, 2) {
+class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", null, 3) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE tasks (" +
@@ -23,7 +23,9 @@ class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", nu
                 "photo TEXT, " +
                 "dirty INTEGER NOT NULL DEFAULT 0, " +
                 "sync_key TEXT NOT NULL DEFAULT 'ace-homework', " +
-                "repeat_mode TEXT NOT NULL DEFAULT 'none')"
+                "repeat_mode TEXT NOT NULL DEFAULT 'none', " +
+                "remind_mode TEXT NOT NULL DEFAULT 'default', " +
+                "remind_at INTEGER)"
         )
     }
 
@@ -31,6 +33,16 @@ class HomeworkDb(context: Context) : SQLiteOpenHelper(context, "homework.db", nu
         if (oldVersion < 2) {
             try {
                 db.execSQL("ALTER TABLE tasks ADD COLUMN repeat_mode TEXT NOT NULL DEFAULT 'none'")
+            } catch (e: Exception) {
+            }
+        }
+        if (oldVersion < 3) {
+            try {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN remind_mode TEXT NOT NULL DEFAULT 'default'")
+            } catch (e: Exception) {
+            }
+            try {
+                db.execSQL("ALTER TABLE tasks ADD COLUMN remind_at INTEGER")
             } catch (e: Exception) {
             }
         }
@@ -55,6 +67,8 @@ class TaskRepository(context: Context) {
         val iDirty = c.getColumnIndexOrThrow("dirty")
         val iKey = c.getColumnIndexOrThrow("sync_key")
         val iRepeat = c.getColumnIndex("repeat_mode")
+        val iRemind = c.getColumnIndex("remind_mode")
+        val iRemindAt = c.getColumnIndex("remind_at")
         return Task(
             id = c.getString(iId),
             title = c.getString(iTitle),
@@ -69,7 +83,9 @@ class TaskRepository(context: Context) {
             photo = if (c.isNull(iPhoto)) null else c.getString(iPhoto),
             dirty = c.getInt(iDirty) != 0,
             syncKey = c.getString(iKey) ?: "ace-homework",
-            repeat = if (iRepeat >= 0) (c.getString(iRepeat) ?: "none") else "none"
+            repeat = if (iRepeat >= 0) (c.getString(iRepeat) ?: "none") else "none",
+            remindMode = if (iRemind >= 0) (c.getString(iRemind) ?: "default") else "default",
+            remindAt = if (iRemindAt >= 0 && !c.isNull(iRemindAt)) c.getLong(iRemindAt) else null
         )
     }
 
@@ -115,6 +131,8 @@ class TaskRepository(context: Context) {
         v.put("dirty", if (t.dirty) 1 else 0)
         v.put("sync_key", t.syncKey)
         v.put("repeat_mode", t.repeat)
+        v.put("remind_mode", t.remindMode)
+        if (t.remindAt == null) v.putNull("remind_at") else v.put("remind_at", t.remindAt)
         helper.writableDatabase.insertWithOnConflict("tasks", null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
