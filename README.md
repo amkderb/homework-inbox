@@ -25,7 +25,7 @@ Supabase project so Pally can add and tick tasks directly.
 - Bulk select in the Inbox: Select, tick several tasks (or All), then Mark done, To today, To tomorrow, or Delete.
 - Checklists: add steps to any task in the add/edit sheet, tick them on the card (4 shown plus a count), stored in SQLite, backups and sync.
 - Voice input: Voice input chip in the add sheet speaks into the title (Android speech recognizer; says plainly when the phone has none).
-- Search, subject filter, done archive (the search field becomes "Search archive" inside the archive, and an empty open-task search offers a Search archive chip).
+- Sort by Due, Priority or Subject; search matches titles, notes, subjects and checklist steps. Subject filter, done archive (the search field becomes "Search archive" inside the archive, and an empty open-task search offers a Search archive chip).
 - Looks: Dark theme (default) and AMOLED (pure black), accent colour swatches + hex.
 - Backup: export every task (done ones included) as a JSON file and share it; import a backup JSON file back (merges by id, keeps photos).
 - App long-press shortcuts: New task and Today.
@@ -42,8 +42,17 @@ Supabase project so Pally can add and tick tasks directly.
 - One-tap Move to today on the Overdue section header (Inbox and Today): keeps each task's time, or sets 11:59 PM if that time has passed.
 - Repeating tasks: Once / Daily / Weekly / Monthly in the add and edit sheet, badge on the card, next copy spawned when ticked done (also from widget and notification); undo removes the spawned copy too.
 - Deleting a task deletes its photo file; editing away a photo deletes the old one; Clear archive chip in the archive.
-- Widget resizes down to 2 rows (about 110dp tall) and shows as many as fit, with a + button that opens the add sheet.
+- Widget resizes down to 2 rows (about 110dp tall) and shows as many tasks as fit, with a + button that opens the add sheet.
 - Fixed the Due summary spacing under the Due chips in the add sheet.
+
+### 1.6
+- Sort chips on the Inbox: Due (default), Priority or Subject, applied to open and archived lists; the choice is remembered.
+- Search now matches checklist step text too.
+- Duplicate and Share buttons on the edit sheet (Share opens the phone's share sheet with the task as text).
+- A short "All steps done" message when the last checklist step is ticked.
+- Home-screen widget shows each task's checklist progress (1/3 steps), turns green when every step is done.
+- Drag-to-reorder checklist steps in the add/edit sheet with the handle on the left of each step, plus a Clear done chip.
+- Gauntlet now runs on its own sync key (gauntlet-test), never ace-homework, and deletes its test rows from Supabase before and after each run.
 
 ### 1.5
 - Checklists on tasks: steps with their own ticks, added in the add/edit sheet, shown on the card with a done count (tap a step on the card to tick it), kept through SQLite v4, backup export/import and sync.

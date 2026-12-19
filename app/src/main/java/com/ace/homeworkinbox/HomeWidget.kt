@@ -110,8 +110,18 @@ object HomeWidget {
                 rv.setTextViewText(titleIds[i], t.title)
                 val overdue = t.dueAt != null && t.dueAt < now
                 val dueLabel = if (t.dueAt == null) "No date" else dayLabel(t.dueAt, now) + timeSuffix(t.dueAt)
-                rv.setTextViewText(subIds[i], t.subject + " \u00b7 " + dueLabel)
-                rv.setTextColor(subIds[i], if (overdue) 0xFFFF5B6E.toInt() else 0xFF8C96AD.toInt())
+                val stepsDone = t.checklist.count { it.done }
+                val stepsLabel = if (t.checklist.isEmpty()) "" else " \u00b7 " + stepsDone + "/" + t.checklist.size + " steps"
+                rv.setTextViewText(subIds[i], t.subject + " \u00b7 " + dueLabel + stepsLabel)
+                val allStepsDone = t.checklist.isNotEmpty() && stepsDone == t.checklist.size
+                rv.setTextColor(
+                    subIds[i],
+                    when {
+                        overdue -> 0xFFFF5B6E.toInt()
+                        allStepsDone -> 0xFF3DDC97.toInt()
+                        else -> 0xFF8C96AD.toInt()
+                    }
+                )
                 rv.setViewVisibility(subIds[i], if (maxRows <= 2) View.GONE else View.VISIBLE)
                 val i2 = Intent(context, HomeworkWidgetProvider::class.java)
                 i2.action = ACTION_TOGGLE

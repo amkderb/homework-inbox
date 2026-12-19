@@ -71,6 +71,12 @@ dismiss_anr
 adb exec-out screencap -p > "$OUT/01-home.png"
 dump ui-01-home.xml
 dismiss_anr
+if ! grep -q 'text="Priority"' "$OUT/ui-01-home.xml" || ! grep -q 'text="Subject"' "$OUT/ui-01-home.xml"; then
+  echo "SORT: sort chips not found"
+  grep -o 'text="[^"]*"' "$OUT/ui-01-home.xml" | head -n 40
+  exit 1
+fi
+echo "SORT CHIPS OK"
 
 # Open the add sheet
 python3 .github/scripts/tap.py text "Add task" || echo "add button not found"
@@ -158,6 +164,12 @@ if ! grep -q 'text="1 of 1 steps done"' "$OUT/ui-04b-step-ticked.xml"; then
   exit 1
 fi
 echo "CHECKLIST TICK OK"
+if ! grep -q 'text="All steps done"' "$OUT/ui-04b-step-ticked.xml"; then
+  echo "CHECKLIST: All steps done message missing"
+  grep -o 'text="[^"]*"' "$OUT/ui-04b-step-ticked.xml" | head -n 80
+  exit 1
+fi
+echo "ALL STEPS DONE MESSAGE OK"
 
 # Tick it done
 python3 .github/scripts/tap.py text "Mark done" || echo "mark done not found"
