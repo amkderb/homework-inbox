@@ -25,8 +25,21 @@ adb shell pm grant com.ace.homeworkinbox android.permission.POST_NOTIFICATIONS >
 adb logcat -c
 adb shell am start -W -n com.ace.homeworkinbox/.MainActivity
 sleep 8
+
+# Dismiss a launcher "isn't responding" dialog if the emulator shows one over the app
+dismiss_anr() {
+  adb shell rm -f /sdcard/anr.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/anr.xml >/dev/null 2>&1 || true
+  if adb exec-out cat /sdcard/anr.xml 2>/dev/null | grep -q "isn.t responding"; then
+    echo "ANR dialog found, tapping Wait"
+    python3 .github/scripts/tap.py text "Wait" || true
+    sleep 2
+  fi
+}
+dismiss_anr
 adb exec-out screencap -p > "$OUT/01-home.png"
 dump ui-01-home.xml
+dismiss_anr
 
 # Open the add sheet
 python3 .github/scripts/tap.py text "Add task" || echo "add button not found"
