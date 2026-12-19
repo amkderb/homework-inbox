@@ -152,6 +152,17 @@ fun repeatLabel(rule: String): String = when (rule) {
     else -> "Once"
 }
 
+fun reminderSummary(mode: String, at: Long?): String = when (mode) {
+    "off" -> "No reminder for this task"
+    "before30" -> "Reminds 30 minutes before"
+    "before60" -> "Reminds 1 hour before"
+    "before180" -> "Reminds 3 hours before"
+    "eve" -> "Reminds the evening before"
+    "morning" -> "Reminds the morning of"
+    "custom" -> if (at != null) "Reminds " + formatDateTime(at) else "Pick a reminder time"
+    else -> "Uses the reminder times in Settings"
+}
+
 fun advanceRepeat(dueAt: Long, rule: String): Long? {
     var unit = Calendar.DAY_OF_YEAR
     var step = 1
@@ -190,7 +201,9 @@ fun spawnNextCopy(repo: TaskRepository, t: Task, now: Long): Task? {
         photo = null,
         dirty = true,
         syncKey = t.syncKey,
-        repeat = t.repeat
+        repeat = t.repeat,
+        remindMode = t.remindMode,
+        remindAt = null
     )
     repo.upsert(next)
     return next
