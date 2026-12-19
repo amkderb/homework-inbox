@@ -46,6 +46,10 @@ sleep 1.5
 adb exec-out screencap -p > "$OUT/03-typed.png"
 dump ui-03-typed.xml
 
+# Close the keyboard so the chips under it can be tapped
+adb shell input keyevent 4 || true
+sleep 1
+
 # Pick a repeat rule
 python3 .github/scripts/tap.py text "Daily" || echo "repeat chip not found"
 sleep 1

@@ -11,28 +11,30 @@ Supabase project so Pally can add and tick tasks directly.
 ## What is in it
 
 - Task list grouped by due date (Overdue in red, Today, Tomorrow, dated sections, No due date), subject chips with a colour each (Arabic, English, Maths, Physics, Biology, Chemistry, Social studies, Religion, French, Other), priority, optional note, optional photo (camera or gallery, stored on the phone).
+- Custom subjects: add your own subject with a colour from Settings or from the add sheet; remove custom ones with the x.
 - Add / edit / delete with a spring tick animation, undo snackbar, archive of done items.
 - Week strip with dots for days that have tasks; tap a day to filter.
-- Today screen: overdue, today, tomorrow with counts.
+- Today screen: overdue, today, tomorrow with counts, and a This week progress bar.
 - Quick add from the share sheet (share text into the app) and live date detection while you type: "due Monday", "due tomorrow", "due 20/12", "due dec 20", "due friday at 5pm", "next week", "in 3 days", "on sunday at 6pm". The date phrase is stripped from the title when saved.
 - Home screen header shows the last sync result (Synced 9:41 PM, or the error in red).
-- Today screen shows a This week progress bar.
 - Home-screen widget listing upcoming tasks, resizable down to 2 rows (shows as many as fit), a + button to add a task, tap a row to tick it done; updates on every change.
 - Reminders: evening-before, morning-of and due-in-1-hour notifications (times editable in Settings), a due-now fallback for a task added for later today, Mark done and Snooze 1h buttons on the notification, boot restore, silent option.
+- Per-task reminder: Default (global times), 30m / 1h / 3h before, Evening before, Morning of, Custom (pick any date, hour and minute), or Off. Shown as a small badge on the card.
+- Reminder log in Settings: the last reminders actually sent and any missed (a task whose due time passed while the app was closed), with kind and time, and a Clear button.
 - Repeating tasks (Once / Daily / Weekly / Monthly): ticking one done adds the next copy, from the app, the widget or the notification.
+- Bulk select in the Inbox: Select, tick several tasks (or All), then Mark done, To today, or Delete.
+- Voice input: Voice input chip in the add sheet speaks into the title (Android speech recognizer; says plainly when the phone has none).
+- Search, subject filter, done archive (the search field becomes "Search archive" inside the archive, and an empty open-task search offers a Search archive chip).
+- Looks: Dark theme (default) and AMOLED (pure black), accent colour swatches + hex.
+- Backup: export every task (done ones included) as a JSON file and share it; import a backup JSON file back (merges by id, keeps photos).
 - App long-press shortcuts: New task and Today.
 - Overdue section: one-tap "Move to today" on both Inbox and Today.
 - Deleting a task deletes its photo file; replacing or removing a photo deletes the old file. Archive has a Clear archive chip.
-- Search, subject filter, done archive, manual Sync button and auto sync on open.
-- Settings: sync code (default ace-homework), reminder times, sound switch, accent colour swatches + hex, sync status, share the open task list.
-- Offline-first sync with Supabase (last write wins by updated_at, deletes as tombstones). Repeat rule is kept on the phone only.
+- Sync button and auto sync on open. Optional SQL in supabase-homework-v2.sql adds repeat_mode, remind_mode and remind_at columns so repeat and reminder settings sync; without it the app pushes the base columns and keeps those settings on the phone.
+- Settings: sync code (default ace-homework), reminder times, sound switch, accent colour, theme, subjects, reminder log, share the open task list, JSON backup export/import.
+- Offline-first sync with Supabase (last write wins by updated_at, deletes as tombstones).
 
 ## Version notes
-
-### 1.2
-- Tick animation, subject auto-detect, +-15 minute time steppers, tap a photo to open it large, Later this week section on Today, Send test reminder button, clear search button.
-- Live date detection now covers on sunday at 6pm, in 3 days, next week; the date phrase is stripped from the title when saved.
-- Home screen header shows the last sync result; Today screen shows a This week progress bar.
 
 ### 1.3
 - App long-press shortcuts: New task (opens the add sheet) and Today.
@@ -42,9 +44,22 @@ Supabase project so Pally can add and tick tasks directly.
 - Widget resizes down to 2 rows (about 110dp tall) and shows as many tasks as fit, with a + button that opens the add sheet.
 - Fixed the Due summary spacing under the Due chips in the add sheet.
 
+### 1.4
+- Per-task reminder time: Default, 30m before, 1h before, 3h before, Evening before, Morning of, Custom date+hour+minute, Off. Stored in SQLite (remind_mode, remind_at) and scheduled exactly.
+- Reminder log: every notification that fires is logged; overdue tasks that were never reminded (missed while the phone was off or the app closed) get a Missed reminder entry once per due time. Shown in Settings with Clear and Refresh.
+- Bulk select in Inbox: Select -> tap tasks or All -> Mark done, To today, Delete.
+- Voice input in the add sheet (RECORD_AUDIO, Android speech recognizer, graceful message when no recognizer exists).
+- Custom subjects: add/remove subjects with their own colour from Settings or the add sheet; they appear in filters, chips, auto-detect and the widget.
+- Archive search made explicit: placeholder switches to "Search archive"; searching open tasks with no match offers a Search archive chip.
+- AMOLED theme (pure black) beside Dark, switchable in Settings Look.
+- Export backup (JSON file, share sheet) and Import backup (file picker, merge by id).
+- Repeat and reminder settings now push to Supabase when supabase-homework-v2.sql has been run, and fall back to the base columns automatically when it has not.
+- Version 1.4 / versionCode 5.
+
 ## Files
 
 - `supabase-homework.sql` - table + RLS policies to run once in Supabase.
+- `supabase-homework-v2.sql` - optional 1.4 columns for synced repeat/reminder.
 - `README-PALLY.md` - REST calls Pally uses.
 - `.github/workflows/build.yml` - builds the debug APK, signs with the fixed key homeworkinbox.p12 (created on first run), publishes homeworkinbox-<sha>.apk on the release `latest`.
 - `.github/workflows/gauntlet.yml` - boots a virtual Android phone, installs the APK, adds a task, ticks it, takes screenshots and fails on a crash in logcat.
