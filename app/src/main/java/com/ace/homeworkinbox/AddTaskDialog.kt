@@ -1,5 +1,7 @@
 package com.ace.homeworkinbox
 
+import android.Manifest
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -87,12 +90,19 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var priority by remember { mutableStateOf(existing?.priority ?: 1) }
     var repeat by remember { mutableStateOf(existing?.repeat ?: "none") }
+    var remindMode by remember { mutableStateOf(existing?.remindMode ?: "default") }
+    var remindAt by remember { mutableStateOf(existing?.remindAt) }
+    var showRemindPicker by remember { mutableStateOf(false) }
     var photo by remember { mutableStateOf(existing?.photo) }
     var showCalendar by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var camPath by remember { mutableStateOf<String?>(null) }
     var subjectTouched by remember { mutableStateOf(existing != null) }
     var dueTouched by remember { mutableStateOf(existing != null || parsedPrefill?.dueAt != null) }
+    var addingSubject by remember { mutableStateOf(false) }
+    var newSubjectName by remember { mutableStateOf("") }
+    var newSubjectColor by remember { mutableStateOf(SUBJECT_COLORS.first()) }
+    var subjectError by remember { mutableStateOf<String?>(null) }
     val liveDue = remember(title, dueTouched) {
         if (!dueTouched && title.isNotBlank()) DateParser.parse(title).dueAt else null
     }
@@ -102,6 +112,39 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
             if (existing == null) dueAt = p.dueAt
             else if (p.dueAt != null) dueAt = p.dueAt
         }
+    }
+
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        if (res.resultCode == android.app.Activity.RESULT_OK) {
+            val list = res.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)
+            val spoken = list?.firstOrNull()
+            if (!spoken.isNullOrBlank()) {
+                title = if (title.isBlank()) spoken.trim() else title.trim() + " " + spoken.trim()
+                if (!subjectTouched) subject = guessSubject(title)
+            }
+        }
+    }
+    fun launchVoice() {
+        try {
+            val i = android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag())
+            i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say the task")
+            if (i.resolveActivity(context.packageManager) == null) {
+                error = "Voice input is not available on this phone"
+                return
+            }
+            voiceLauncher.launch(i)
+        } catch (e: Exception) {
+            error = "Voice input is not available on this phone"
+        }
+    }
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) launchVoice() else error = "Microphone permission is needed for voice input"
+    }
+    fun startVoice() {
+        val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (ok) launchVoice() else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -171,13 +214,15 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                         onClick = {
                             if (title.trim().isEmpty()) {
                                 error = "Give the task a title"
+                            } else if (remindMode == "custom" && remindAt == null) {
+                                error = "Pick a time for the custom reminder"
                             } else {
                                 if (existing == null) {
                                     val p = if (!dueTouched) DateParser.parse(title) else null
                                     val clean = p?.title?.trim().orEmpty()
                                     val finalTitle = if (clean.isNotEmpty()) clean else title.trim()
                                     val finalDue = if (!dueTouched) p?.dueAt else dueAt
-                                    state.addTask(finalTitle, subject, finalDue, note, priority, photo, repeat)
+                                    state.addTask(finalTitle, subject, finalDue, note, priority, photo, repeat, remindMode, if (remindMode == "custom") remindAt else null)
                                 } else {
                                     state.updateTask(
                                         existing.copy(
@@ -187,7 +232,9 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                             note = note,
                                             priority = priority,
                                             photo = photo,
-                                            repeat = repeat
+                                            repeat = repeat,
+                                            remindMode = remindMode,
+                                            remindAt = if (remindMode == "custom") remindAt else null
                                         )
                                     )
                                 }
@@ -222,6 +269,15 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                         shape = RoundedCornerShape(12.dp),
                         colors = fieldColors(accent)
                     )
+                    Spacer(Modifier.height(6.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        QuickChip("Voice input", false, accent) {
+                            error = null
+                            startVoice()
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text("Speaks into the title", color = HWColors.Muted, fontSize = 11.sp)
+                    }
                     if (error != null) {
                         Text(error!!, color = HWColors.Red, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                     }
@@ -232,7 +288,7 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        for (s in SUBJECTS) {
+                        for (s in SubjectStore.all()) {
                             val sel = subject == s.name
                             Row(
                                 modifier = Modifier
@@ -255,6 +311,66 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                 Spacer(Modifier.width(5.dp))
                                 Text(s.name, color = if (sel) s.color else HWColors.Text, fontSize = 12.sp)
                             }
+                        }
+                        QuickChip("+ New", addingSubject, accent) {
+                            addingSubject = !addingSubject
+                            subjectError = null
+                        }
+                    }
+                    if (addingSubject) {
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedTextField(
+                            value = newSubjectName,
+                            onValueChange = { newSubjectName = it },
+                            label = { Text("New subject name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(12.dp),
+                            colors = fieldColors(accent)
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            for (c in SUBJECT_COLORS) {
+                                val ci = c.toInt()
+                                val sel = newSubjectColor == c
+                                Box(
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(ci))
+                                        .border(2.dp, if (sel) HWColors.Text else Color.Transparent, CircleShape)
+                                        .clickable { newSubjectColor = c }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Button(
+                                onClick = {
+                                    val err = SubjectStore.add(context, newSubjectName, newSubjectColor.toInt())
+                                    if (err != null) {
+                                        subjectError = err
+                                    } else {
+                                        subject = newSubjectName.trim()
+                                        subjectTouched = true
+                                        newSubjectName = ""
+                                        addingSubject = false
+                                        subjectError = null
+                                        state.refreshSubjects()
+                                    }
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF0A0C12)),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text("Add subject", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        if (subjectError != null) {
+                            Text(subjectError!!, color = HWColors.Red, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -343,6 +459,24 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                         )
                     }
                     Spacer(Modifier.height(12.dp))
+                    Text("Reminder", color = HWColors.Muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        QuickChip("Default", remindMode == "default", accent) { remindMode = "default"; remindAt = null }
+                        QuickChip("30m before", remindMode == "before30", accent) { remindMode = "before30"; remindAt = null }
+                        QuickChip("1h before", remindMode == "before60", accent) { remindMode = "before60"; remindAt = null }
+                        QuickChip("3h before", remindMode == "before180", accent) { remindMode = "before180"; remindAt = null }
+                        QuickChip("Evening before", remindMode == "eve", accent) { remindMode = "eve"; remindAt = null }
+                        QuickChip("Morning of", remindMode == "morning", accent) { remindMode = "morning"; remindAt = null }
+                        QuickChip("Custom", remindMode == "custom", accent) { showRemindPicker = true }
+                        QuickChip("Off", remindMode == "off", accent) { remindMode = "off"; remindAt = null }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                    Text(reminderSummary(remindMode, remindAt), color = HWColors.Muted, fontSize = 11.sp)
+                    Spacer(Modifier.height(12.dp))
                     OutlinedTextField(
                         value = note,
                         onValueChange = { note = it },
@@ -404,6 +538,18 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                 dueTouched = true
                 dueAt = setTimeOfDay(picked, 23, 59)
                 showCalendar = false
+            }
+        )
+    }
+    if (showRemindPicker) {
+        ReminderTimeDialog(
+            accent = accent,
+            initial = remindAt ?: dueAt ?: System.currentTimeMillis(),
+            onDismiss = { showRemindPicker = false },
+            onPick = { pickedTime ->
+                remindMode = "custom"
+                remindAt = pickedTime
+                showRemindPicker = false
             }
         )
     }
@@ -527,6 +673,178 @@ fun CalendarDialog(accent: Color, initial: Long, onDismiss: () -> Unit, onPick: 
                 Spacer(Modifier.height(6.dp))
                 TextButton(onClick = onDismiss, modifier = Modifier.align(Alignment.End)) {
                     Text("Cancel", color = HWColors.Muted)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ReminderTimeDialog(accent: Color, initial: Long, onDismiss: () -> Unit, onPick: (Long) -> Unit) {
+    val initCal = remember { Calendar.getInstance().apply { timeInMillis = initial } }
+    var year by remember { mutableStateOf(initCal.get(Calendar.YEAR)) }
+    var month by remember { mutableStateOf(initCal.get(Calendar.MONTH)) }
+    var selectedDay by remember { mutableStateOf(startOfDay(initial)) }
+    var hour by remember { mutableStateOf(initCal.get(Calendar.HOUR_OF_DAY)) }
+    var minute by remember { mutableStateOf((initCal.get(Calendar.MINUTE) / 5) * 5) }
+    val today = remember { startOfDay(System.currentTimeMillis()) }
+    val monthNames = arrayOf(
+        "January", "February", "March", "April", "May", "June",
+        "July", "August", "September", "October", "November", "December"
+    )
+    val btnColors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF0A0C12))
+
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xCC000000))
+                .padding(20.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(HWColors.Surface)
+                    .border(1.dp, HWColors.Border, RoundedCornerShape(20.dp))
+                    .padding(14.dp)
+            ) {
+                Text("Custom reminder", color = HWColors.Text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StepBtn("\u2039", {
+                        if (month == 0) {
+                            month = 11
+                            year -= 1
+                        } else {
+                            month -= 1
+                        }
+                    }, accent)
+                    Text(
+                        monthNames[month] + " " + year,
+                        color = HWColors.Text,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
+                        textAlign = TextAlign.Center
+                    )
+                    StepBtn("\u203a", {
+                        if (month == 11) {
+                            month = 0
+                            year += 1
+                        } else {
+                            month += 1
+                        }
+                    }, accent)
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    for (d in listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")) {
+                        Text(
+                            d,
+                            color = HWColors.Muted,
+                            fontSize = 11.sp,
+                            modifier = Modifier.weight(1f),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+                Spacer(Modifier.height(2.dp))
+                val cal = Calendar.getInstance()
+                cal.set(year, month, 1)
+                val firstDow = (cal.get(Calendar.DAY_OF_WEEK) + 5) % 7
+                val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+                val cells = ArrayList<Int?>()
+                for (i in 0 until firstDow) cells.add(null)
+                for (d in 1..daysInMonth) cells.add(d)
+                while (cells.size % 7 != 0) cells.add(null)
+                var idx = 0
+                while (idx < cells.size) {
+                    Row(Modifier.fillMaxWidth()) {
+                        for (col in 0 until 7) {
+                            val day = cells[idx + col]
+                            if (day == null) {
+                                Spacer(Modifier.weight(1f).height(36.dp))
+                            } else {
+                                val c2 = Calendar.getInstance()
+                                c2.set(year, month, day)
+                                val ms = startOfDay(c2.timeInMillis)
+                                val isSel = ms == selectedDay
+                                val isToday = ms == today
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(36.dp)
+                                        .padding(2.dp)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .background(if (isSel) accent else Color.Transparent)
+                                        .border(
+                                            1.dp,
+                                            if (isToday && !isSel) accent.copy(alpha = 0.6f) else Color.Transparent,
+                                            RoundedCornerShape(9.dp)
+                                        )
+                                        .clickable { selectedDay = ms },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        day.toString(),
+                                        color = if (isSel) Color(0xFF0A0C12) else HWColors.Text,
+                                        fontSize = 13.sp,
+                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    idx += 7
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Hour", color = HWColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    StepBtn("\u2212", { hour = (hour + 23) % 24 }, accent)
+                    Text(
+                        String.format("%02d", hour),
+                        color = HWColors.Text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    )
+                    StepBtn("+", { hour = (hour + 1) % 24 }, accent)
+                }
+                Spacer(Modifier.height(4.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Minutes", color = HWColors.Muted, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                    StepBtn("\u2212", { minute = ((minute - 5) % 60 + 60) % 60 }, accent)
+                    Text(
+                        String.format("%02d", minute),
+                        color = HWColors.Text,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 10.dp)
+                    )
+                    StepBtn("+", { minute = (minute + 5) % 60 }, accent)
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Reminds " + formatDateTime(setTimeOfDay(selectedDay, hour, minute)),
+                        color = accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onDismiss) {
+                        Text("Cancel", color = HWColors.Muted)
+                    }
+                    Spacer(Modifier.width(6.dp))
+                    Button(
+                        onClick = { onPick(setTimeOfDay(selectedDay, hour, minute)) },
+                        colors = btnColors,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Set reminder", fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
