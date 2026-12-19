@@ -17,8 +17,12 @@ jobs:
       - name: Apply patch and push
         run: |
           set -e
-          curl -fsSL '[[file-download-link-A9XX]]' -o /tmp/patch.b64
+          git fetch origin p13-payload:refs/remotes/origin/p13-payload
+          rm -f /tmp/patch.b64
+          for i in 1 2 3 4 5 6 7; do git show origin/p13-payload:.github/p13/part$i >> /tmp/patch.b64; done
           base64 -d /tmp/patch.b64 | gunzip > /tmp/patch.diff
+          echo "patch sha $(sha256sum /tmp/patch.diff | cut -d' ' -f1)"
+          test "$(sha256sum /tmp/patch.diff | cut -d' ' -f1)" = "01749ac42ec3ff414e6f13137e926ddbe6786a9ae81ad697596e2e1592f0f6aa"
           git apply --whitespace=nowarn /tmp/patch.diff
           git rm -f .github/workflows/apply-1-3.yml
           git config user.name "github-actions[bot]"
@@ -26,6 +30,7 @@ jobs:
           git add -A
           git commit -m "Homework Inbox 1.3: shortcuts, overdue reschedule, photo cleanup, repeat tasks, widget small layout, README notes"
           git push origin HEAD:main
+          git push origin --delete p13-payload || true
       - name: Start the build
         env:
           GH_TOKEN: ${{ github.token }}
