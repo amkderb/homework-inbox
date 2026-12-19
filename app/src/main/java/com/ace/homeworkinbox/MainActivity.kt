@@ -67,7 +67,8 @@ class MainActivity : ComponentActivity() {
 
     private fun readShare(intent: Intent?) {
         if (intent == null) return
-        if (intent.action == Intent.ACTION_SEND && intent.type != null && intent.type.startsWith("text/")) {
+        val type = intent.type
+        if (intent.action == Intent.ACTION_SEND && type != null && type.startsWith("text/")) {
             val text = intent.getStringExtra(Intent.EXTRA_TEXT)
             if (!text.isNullOrBlank()) sharedText.value = text
         }
