@@ -44,7 +44,7 @@ class SyncEngine(context: Context) {
             val r = remoteById[t.id]
             if (t.dirty) {
                 if (r != null && r.updatedAt > t.updatedAt) {
-                    repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, dirty = false))
+                    repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, remindMode = t.remindMode, remindAt = t.remindAt, dirty = false))
                     down++
                 } else {
                     push(t, code)
@@ -56,7 +56,7 @@ class SyncEngine(context: Context) {
                 repo.markClean(t.id)
                 up++
             } else if (r.updatedAt > t.updatedAt) {
-                repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, dirty = false))
+                repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, remindMode = t.remindMode, remindAt = t.remindAt, dirty = false))
                 down++
             }
         }
@@ -103,7 +103,10 @@ class SyncEngine(context: Context) {
                         source = if (o.isNull("source")) null else o.optString("source", ""),
                         photo = null,
                         dirty = false,
-                        syncKey = if (o.isNull("sync_key")) code else o.optString("sync_key", code).ifBlank { code }
+                        syncKey = if (o.isNull("sync_key")) code else o.optString("sync_key", code).ifBlank { code },
+                        repeat = if (o.has("repeat_mode") && !o.isNull("repeat_mode")) o.optString("repeat_mode", "none").ifBlank { "none" } else "none",
+                        remindMode = if (o.has("remind_mode") && !o.isNull("remind_mode")) o.optString("remind_mode", "default").ifBlank { "default" } else "default",
+                        remindAt = if (o.has("remind_at") && !o.isNull("remind_at")) parseIso(o.optString("remind_at", "")) else null
                     )
                 )
             }
@@ -114,6 +117,20 @@ class SyncEngine(context: Context) {
     }
 
     private fun push(t: Task, code: String) {
+        val extended = rowJson(t, code, true)
+        try {
+            post(extended)
+        } catch (e: IOException) {
+            val m = e.message ?: ""
+            if (m.startsWith("HTTP 400") || m.startsWith("HTTP 404")) {
+                post(rowJson(t, code, false))
+            } else {
+                throw e
+            }
+        }
+    }
+
+    private fun rowJson(t: Task, code: String, extended: Boolean): JSONObject {
         val o = JSONObject()
         o.put("id", t.id)
         o.put("title", t.title)
@@ -126,7 +143,15 @@ class SyncEngine(context: Context) {
         o.put("deleted", t.deleted)
         if (t.source == null) o.put("source", JSONObject.NULL) else o.put("source", t.source)
         o.put("sync_key", code)
+        if (extended) {
+            o.put("repeat_mode", t.repeat)
+            o.put("remind_mode", t.remindMode)
+            if (t.remindAt == null) o.put("remind_at", JSONObject.NULL) else o.put("remind_at", Instant.ofEpochMilli(t.remindAt).toString())
+        }
+        return o
+    }
 
+    private fun post(o: JSONObject) {
         val url = URL(Supabase.URL_BASE + "/rest/v1/" + Supabase.TABLE + "?on_conflict=id")
         val conn = url.openConnection() as HttpURLConnection
         try {
