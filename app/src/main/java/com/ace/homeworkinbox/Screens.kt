@@ -34,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -72,6 +73,8 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
     var selectedDay by remember { mutableStateOf<Long?>(null) }
     var selectMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val context = LocalContext.current
+    var sortMode by remember { mutableStateOf(Prefs.sortMode(context)) }
 
     val active = state.tasks.filter { !it.deleted }
     val base = if (archive) active.filter { it.done } else active.filter { !it.done }
@@ -79,14 +82,19 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
     val dayFilter = selectedDay
     val filtered = base.filter { t ->
         (subjectFilter == null || t.subject == subjectFilter) &&
-            (q.isEmpty() || t.title.lowercase(Locale.getDefault()).contains(q) || t.note.lowercase(Locale.getDefault()).contains(q) || t.subject.lowercase(Locale.getDefault()).contains(q)) &&
+            (q.isEmpty() || t.title.lowercase(Locale.getDefault()).contains(q) || t.note.lowercase(Locale.getDefault()).contains(q) || t.subject.lowercase(Locale.getDefault()).contains(q) || t.checklist.any { it.text.lowercase(Locale.getDefault()).contains(q) }) &&
             (dayFilter == null || (t.dueAt != null && startOfDay(t.dueAt) == startOfDay(dayFilter)))
     }
 
     val sections = ArrayList<Section>()
     if (archive) {
         if (filtered.isNotEmpty()) {
-            sections.add(Section("Done \u00b7 " + filtered.size, HWColors.Green, filtered.sortedByDescending { it.updatedAt }))
+            val doneSorted = when (sortMode) {
+                "priority" -> filtered.sortedWith(compareByDescending<Task> { it.priority }.thenByDescending { it.updatedAt })
+                "subject" -> filtered.sortedWith(compareBy<Task> { it.subject.lowercase(Locale.getDefault()) }.thenByDescending { it.updatedAt })
+                else -> filtered.sortedByDescending { it.updatedAt }
+            }
+            sections.add(Section("Done \u00b7 " + filtered.size, HWColors.Green, doneSorted))
         }
     } else {
         val overdue = filtered.filter { it.dueAt != null && it.dueAt < now }.sortedBy { it.dueAt }
@@ -101,12 +109,20 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
         val days = byDay.keys.sorted()
         for (d in days) {
             val items = byDay[d] ?: continue
-            items.sortWith(compareByDescending<Task> { it.priority }.thenBy { it.dueAt })
+            when (sortMode) {
+                "priority" -> items.sortWith(compareByDescending<Task> { it.priority }.thenBy { it.dueAt })
+                "subject" -> items.sortWith(compareBy<Task> { it.subject.lowercase(Locale.getDefault()) }.thenBy { it.dueAt })
+                else -> items.sortWith(compareByDescending<Task> { it.priority }.thenBy { it.dueAt })
+            }
             sections.add(Section(dayLabel(d, now), HWColors.Text, items))
         }
         val noDate = filtered.filter { it.dueAt == null }
         if (noDate.isNotEmpty()) {
-            sections.add(Section("No due date", HWColors.Muted, noDate.sortedByDescending { it.priority }))
+            val noDateSorted = when (sortMode) {
+                "subject" -> noDate.sortedWith(compareBy<Task> { it.subject.lowercase(Locale.getDefault()) })
+                else -> noDate.sortedByDescending { it.priority }
+            }
+            sections.add(Section("No due date", HWColors.Muted, noDateSorted))
         }
     }
 
@@ -201,6 +217,19 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                             if (!selectMode) selected = emptySet()
                         }
                     }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Sort", color = HWColors.Muted, fontSize = 12.sp)
+                    Chip("Due", sortMode == "due", accent) { sortMode = "due"; Prefs.setSortMode(context, "due") }
+                    Chip("Priority", sortMode == "priority", accent) { sortMode = "priority"; Prefs.setSortMode(context, "priority") }
+                    Chip("Subject", sortMode == "subject", accent) { sortMode = "subject"; Prefs.setSortMode(context, "subject") }
                 }
                 if (selectMode) {
                     Row(

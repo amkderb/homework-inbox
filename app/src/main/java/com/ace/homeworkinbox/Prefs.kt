@@ -41,6 +41,15 @@ object Prefs {
         sp(c).edit().putBoolean("sound", v).apply()
     }
 
+    fun sortMode(c: Context): String {
+        val v = sp(c).getString("sort_mode", "due")
+        return if (v == "priority" || v == "subject") v else "due"
+    }
+
+    fun setSortMode(c: Context, v: String) {
+        sp(c).edit().putString("sort_mode", v).apply()
+    }
+
     fun lastSync(c: Context): Long = sp(c).getLong("last_sync", 0L)
     fun setLastSync(c: Context, v: Long) {
         sp(c).edit().putLong("last_sync", v).apply()
