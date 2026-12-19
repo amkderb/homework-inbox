@@ -1,0 +1,402 @@
+package com.ace.homeworkinbox
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextFieldColors
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+data class Section(val label: String, val color: Color, val tasks: List<Task>)
+
+@Composable
+fun fieldColors(accent: Color): TextFieldColors = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = accent,
+    unfocusedBorderColor = HWColors.Border,
+    focusedTextColor = HWColors.Text,
+    unfocusedTextColor = HWColors.Text,
+    cursorColor = accent,
+    focusedLabelColor = accent,
+    unfocusedLabelColor = HWColors.Muted,
+    focusedContainerColor = HWColors.Surface,
+    unfocusedContainerColor = HWColors.Surface,
+    focusedPlaceholderColor = HWColors.Muted,
+    unfocusedPlaceholderColor = HWColors.Muted
+)
+
+@Composable
+fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
+    val now = System.currentTimeMillis()
+    var search by remember { mutableStateOf("") }
+    var subjectFilter by remember { mutableStateOf<String?>(null) }
+    var archive by remember { mutableStateOf(false) }
+    var selectedDay by remember { mutableStateOf<Long?>(null) }
+
+    val active = state.tasks.filter { !it.deleted }
+    val base = if (archive) active.filter { it.done } else active.filter { !it.done }
+    val q = search.trim().lowercase(Locale.getDefault())
+    val dayFilter = selectedDay
+    val filtered = base.filter { t ->
+        (subjectFilter == null || t.subject == subjectFilter) &&
+            (q.isEmpty() || t.title.lowercase(Locale.getDefault()).contains(q) || t.note.lowercase(Locale.getDefault()).contains(q) || t.subject.lowercase(Locale.getDefault()).contains(q)) &&
+            (dayFilter == null || (t.dueAt != null && startOfDay(t.dueAt) == startOfDay(dayFilter)))
+    }
+
+    val sections = ArrayList<Section>()
+    if (archive) {
+        if (filtered.isNotEmpty()) {
+            sections.add(Section("Done \u00b7 " + filtered.size, HWColors.Green, filtered.sortedByDescending { it.updatedAt }))
+        }
+    } else {
+        val overdue = filtered.filter { it.dueAt != null && it.dueAt < now }.sortedBy { it.dueAt }
+        if (overdue.isNotEmpty()) sections.add(Section("Overdue", HWColors.Red, overdue))
+        val upcoming = filtered.filter { it.dueAt != null && it.dueAt >= now }
+        val byDay = HashMap<Long, ArrayList<Task>>()
+        for (t in upcoming) {
+            val k = startOfDay(t.dueAt!!)
+            val list = byDay[k]
+            if (list == null) byDay[k] = arrayListOf(t) else list.add(t)
+        }
+        val days = byDay.keys.sorted()
+        for (d in days) {
+            val items = byDay[d] ?: continue
+            items.sortWith(compareByDescending<Task> { it.priority }.thenBy { it.dueAt })
+            sections.add(Section(dayLabel(d, now), HWColors.Text, items))
+        }
+        val noDate = filtered.filter { it.dueAt == null }
+        if (noDate.isNotEmpty()) {
+            sections.add(Section("No due date", HWColors.Muted, noDate.sortedByDescending { it.priority }))
+        }
+    }
+
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        item(key = "top") {
+            Column {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp, end = 12.dp, top = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Homework Inbox",
+                            color = HWColors.Text,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Bold,
+                            fontFamily = FontFamily.Serif
+                        )
+                        Text("Every task, one place", color = HWColors.Muted, fontSize = 12.sp)
+                    }
+                    if (state.syncing) {
+                        Text("Syncing\u2026", color = accent, fontSize = 12.sp)
+                    } else {
+                        Text(
+                            "Sync",
+                            color = accent,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { state.syncNow(false) }
+                                .padding(8.dp)
+                                .semantics { contentDescription = "Sync now" }
+                        )
+                    }
+                }
+                WeekStrip(state.tasks, now, selectedDay, accent) { picked ->
+                    selectedDay = if (selectedDay != null && startOfDay(selectedDay!!) == startOfDay(picked)) null else picked
+                }
+                OutlinedTextField(
+                    value = search,
+                    onValueChange = { search = it },
+                    singleLine = true,
+                    placeholder = { Text("Search tasks", color = HWColors.Muted) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors(accent)
+                )
+                Spacer(Modifier.height(8.dp))
+                SubjectChips(subjectFilter, accent) { picked ->
+                    subjectFilter = if (picked == null || picked == subjectFilter) null else picked
+                }
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Chip("Archive (" + active.count { it.done } + ")", archive, accent) { archive = !archive }
+                    if (selectedDay != null) {
+                        Spacer(Modifier.width(8.dp))
+                        Chip("Clear day", false, accent) { selectedDay = null }
+                    }
+                }
+            }
+        }
+        if (sections.isEmpty()) {
+            item(key = "empty") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(32.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (archive) "Nothing in the archive yet" else "No tasks here",
+                        color = HWColors.Muted,
+                        fontSize = 15.sp
+                    )
+                    if (!archive) {
+                        Spacer(Modifier.height(6.dp))
+                        Text("Tap + to add your first one", color = HWColors.Muted, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        for (sec in sections) {
+            item(key = "header-" + sec.label) { SectionHeader(sec.label, sec.color, sec.tasks.size) }
+            items(sec.tasks, key = { it.id }) { t ->
+                TaskCard(t, accent, now, onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
+            }
+        }
+    }
+}
+
+@Composable
+fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
+    val now = System.currentTimeMillis()
+    val active = state.tasks.filter { !it.deleted && !it.done }
+    val todayStart = startOfDay(now)
+    val tomorrowStart = addDays(todayStart, 1)
+    val overdue = active.filter { it.dueAt != null && it.dueAt < now }.sortedBy { it.dueAt }
+    val today = active.filter { it.dueAt != null && it.dueAt >= now && startOfDay(it.dueAt) == todayStart }.sortedBy { it.dueAt }
+    val tomorrow = active.filter { it.dueAt != null && startOfDay(it.dueAt) == tomorrowStart }.sortedBy { it.dueAt }
+    val sections = ArrayList<Section>()
+    if (overdue.isNotEmpty()) sections.add(Section("Overdue", HWColors.Red, overdue))
+    if (today.isNotEmpty()) sections.add(Section("Today", accent, today))
+    if (tomorrow.isNotEmpty()) sections.add(Section("Tomorrow", HWColors.Text, tomorrow))
+
+    LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        item(key = "today-top") {
+            Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 4.dp)) {
+                Text(
+                    "Today",
+                    color = HWColors.Text,
+                    fontSize = 26.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = FontFamily.Serif
+                )
+                Text(dateLong(now), color = HWColors.Muted, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    StatPill(overdue.size.toString() + " overdue", HWColors.Red)
+                    Spacer(Modifier.width(8.dp))
+                    StatPill(today.size.toString() + " today", accent)
+                    Spacer(Modifier.width(8.dp))
+                    StatPill(tomorrow.size.toString() + " tomorrow", HWColors.Muted)
+                }
+            }
+        }
+        if (sections.isEmpty()) {
+            item(key = "today-empty") {
+                Text(
+                    "Nothing due today or tomorrow.",
+                    color = HWColors.Muted,
+                    fontSize = 14.sp,
+                    modifier = Modifier.padding(24.dp)
+                )
+            }
+        }
+        for (sec in sections) {
+            item(key = "t-header-" + sec.label) { SectionHeader(sec.label, sec.color, sec.tasks.size) }
+            items(sec.tasks, key = { "t-" + it.id }) { t ->
+                TaskCard(t, accent, now, onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
+            }
+        }
+    }
+}
+
+@Composable
+fun WeekStrip(tasks: List<Task>, now: Long, selectedDay: Long?, accent: Color, onPick: (Long) -> Unit) {
+    val days = remember(now) {
+        val out = ArrayList<Long>()
+        val base = startOfDay(now)
+        for (i in 0..6) out.add(addDays(base, i))
+        out
+    }
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val today = startOfDay(now)
+        for (d in days) {
+            val cal = Calendar.getInstance()
+            cal.timeInMillis = d
+            val dow = SimpleDateFormat("EEE", Locale.getDefault()).format(Date(d))
+            val dayNum = cal.get(Calendar.DAY_OF_MONTH)
+            val has = tasks.any { !it.deleted && !it.done && it.dueAt != null && startOfDay(it.dueAt) == d }
+            val sel = selectedDay != null && startOfDay(selectedDay) == d
+            val isToday = today == d
+            Column(
+                modifier = Modifier
+                    .width(52.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(if (sel) accent.copy(alpha = 0.22f) else HWColors.Surface)
+                    .border(
+                        1.dp,
+                        if (sel) accent else if (isToday) accent.copy(alpha = 0.5f) else HWColors.Border,
+                        RoundedCornerShape(12.dp)
+                    )
+                    .clickable { onPick(d) }
+                    .padding(vertical = 8.dp)
+                    .semantics { contentDescription = "Day " + dayNum },
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(dow, color = if (sel || isToday) accent else HWColors.Muted, fontSize = 11.sp)
+                Text(dayNum.toString(), color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(if (has) accent else Color.Transparent)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SubjectChips(selected: String?, accent: Color, onPick: (String?) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        val selAll = selected == null
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(20.dp))
+                .background(if (selAll) accent.copy(alpha = 0.2f) else HWColors.Chip)
+                .border(1.dp, if (selAll) accent else HWColors.Border, RoundedCornerShape(20.dp))
+                .clickable { onPick(null) }
+                .padding(horizontal = 12.dp, vertical = 7.dp)
+        ) {
+            Text(
+                "All",
+                color = if (selAll) accent else HWColors.Text,
+                fontSize = 13.sp,
+                fontWeight = if (selAll) FontWeight.Bold else FontWeight.Normal
+            )
+        }
+        for (s in SUBJECTS) {
+            val sel = selected == s.name
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(if (sel) s.color.copy(alpha = 0.22f) else HWColors.Chip)
+                    .border(1.dp, if (sel) s.color else HWColors.Border, RoundedCornerShape(20.dp))
+                    .clickable { onPick(s.name) }
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(s.color)
+                )
+                Spacer(Modifier.width(5.dp))
+                Text(s.name, color = if (sel) s.color else HWColors.Text, fontSize = 12.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun Chip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(if (selected) accent.copy(alpha = 0.22f) else HWColors.Chip)
+            .border(1.dp, if (selected) accent else HWColors.Border, RoundedCornerShape(20.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 12.dp, vertical = 7.dp)
+    ) {
+        Text(
+            label,
+            color = if (selected) accent else HWColors.Text,
+            fontSize = 13.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+        )
+    }
+}
+
+@Composable
+fun SectionHeader(label: String, color: Color, count: Int) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+        Spacer(Modifier.width(8.dp))
+        Text(count.toString(), color = HWColors.Muted, fontSize = 12.sp)
+    }
+}
+
+@Composable
+fun StatPill(text: String, color: Color) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .background(HWColors.Chip)
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Text(text, color = color, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+    }
+}

@@ -1,0 +1,70 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Make the signing key if it is missing
+        run: |
+          if [ ! -f homeworkinbox.p12 ]; then
+            keytool -genkeypair -keystore homeworkinbox.p12 -storetype PKCS12 -storepass westconnect -keypass westconnect -alias westconnect -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=HomeworkInbox, O=HomeworkInbox, C=EG"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add homeworkinbox.p12
+            git commit -m "Create the fixed signing key [skip ci]"
+            git push origin HEAD:main
+          fi
+
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.9'
+
+      - name: Build the debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Short code for this build
+        id: sha
+        run: echo "short=$(echo $GITHUB_SHA | cut -c1-7)" >> "$GITHUB_OUTPUT"
+
+      - name: Name it
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk homeworkinbox.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "homeworkinbox-${{ steps.sha.outputs.short }}.apk"
+
+      - name: Check the APK signature
+        run: |
+          APKSIGNER="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner"
+          "$APKSIGNER" verify --verbose --print-certs homeworkinbox.apk
+
+      - name: Keep the APK for the Gauntlet
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish it
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Homework Inbox APK
+          body: 'Homework Inbox, built from the latest commit. Tap the .apk file with the short code in its name, that is the newest one.'
+          files: |
+            homeworkinbox.apk
+            homeworkinbox-${{ steps.sha.outputs.short }}.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

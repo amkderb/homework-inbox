@@ -1,0 +1,135 @@
+package com.ace.homeworkinbox
+
+import android.content.Context
+import android.graphics.BitmapFactory
+import android.net.Uri
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+fun startOfDay(millis: Long): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = millis
+    c.set(Calendar.HOUR_OF_DAY, 0)
+    c.set(Calendar.MINUTE, 0)
+    c.set(Calendar.SECOND, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    return c.timeInMillis
+}
+
+fun addDays(millis: Long, days: Int): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = millis
+    c.add(Calendar.DAY_OF_YEAR, days)
+    return c.timeInMillis
+}
+
+fun dayLabel(dueAt: Long, now: Long): String {
+    val d = startOfDay(dueAt)
+    val t = startOfDay(now)
+    return when (d) {
+        t -> "Today"
+        addDays(t, 1) -> "Tomorrow"
+        addDays(t, -1) -> "Yesterday"
+        else -> SimpleDateFormat("EEE d MMM", Locale.getDefault()).format(Date(dueAt))
+    }
+}
+
+fun timeLabel(dueAt: Long): String {
+    val c = Calendar.getInstance()
+    c.timeInMillis = dueAt
+    if (c.get(Calendar.HOUR_OF_DAY) == 23 && c.get(Calendar.MINUTE) == 59) return ""
+    return SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(dueAt))
+}
+
+fun dueText(dueAt: Long?, now: Long): String {
+    if (dueAt == null) return "No due date"
+    val label = dayLabel(dueAt, now)
+    val time = timeLabel(dueAt)
+    return if (time.isEmpty()) label else label + " \u00b7 " + time
+}
+
+fun dateLong(millis: Long): String =
+    SimpleDateFormat("d MMMM", Locale.getDefault()).format(Date(millis))
+
+fun formatDateTime(millis: Long): String =
+    SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(millis))
+
+fun setTimeOfDay(millis: Long, hour: Int, minute: Int): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = millis
+    c.set(Calendar.HOUR_OF_DAY, hour)
+    c.set(Calendar.MINUTE, minute)
+    c.set(Calendar.SECOND, 0)
+    c.set(Calendar.MILLISECOND, 0)
+    return c.timeInMillis
+}
+
+fun isAllDay(millis: Long): Boolean {
+    val c = Calendar.getInstance()
+    c.timeInMillis = millis
+    return c.get(Calendar.HOUR_OF_DAY) == 23 && c.get(Calendar.MINUTE) == 59
+}
+
+fun isAt(millis: Long, hour: Int, minute: Int): Boolean {
+    val c = Calendar.getInstance()
+    c.timeInMillis = millis
+    return c.get(Calendar.HOUR_OF_DAY) == hour && c.get(Calendar.MINUTE) == minute
+}
+
+fun withTime(dayStart: Long, previous: Long?): Long {
+    if (previous != null) {
+        val c = Calendar.getInstance()
+        c.timeInMillis = previous
+        val h = c.get(Calendar.HOUR_OF_DAY)
+        val m = c.get(Calendar.MINUTE)
+        return setTimeOfDay(dayStart, h, m)
+    }
+    return setTimeOfDay(dayStart, 23, 59)
+}
+
+fun hexOf(argb: Int): String = String.format("#%06X", 0xFFFFFF and argb)
+
+fun parseHex(text: String): Int? {
+    val clean = text.trim().removePrefix("#")
+    if (clean.length != 6 && clean.length != 8) return null
+    val v = clean.toLongOrNull(16) ?: return null
+    return if (clean.length == 6) (0xFF000000L or v).toInt() else v.toInt()
+}
+
+fun loadThumb(path: String, req: Int = 220): ImageBitmap? {
+    return try {
+        val opts = BitmapFactory.Options()
+        opts.inJustDecodeBounds = true
+        BitmapFactory.decodeFile(path, opts)
+        var sample = 1
+        var w = opts.outWidth
+        var h = opts.outHeight
+        while (w / sample > req && h / sample > req) sample *= 2
+        val o2 = BitmapFactory.Options()
+        o2.inSampleSize = sample
+        BitmapFactory.decodeFile(path, o2)?.asImageBitmap()
+    } catch (e: Exception) {
+        null
+    }
+}
+
+fun saveImageToFiles(context: Context, uri: Uri): String? {
+    return try {
+        val dir = File(context.filesDir, "photos")
+        if (!dir.exists()) dir.mkdirs()
+        val out = File(dir, "gal_" + System.currentTimeMillis() + ".jpg")
+        val input = context.contentResolver.openInputStream(uri) ?: return null
+        input.use { inp ->
+            FileOutputStream(out).use { o -> inp.copyTo(o) }
+        }
+        out.absolutePath
+    } catch (e: Exception) {
+        null
+    }
+}

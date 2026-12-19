@@ -1,0 +1,242 @@
+package com.ace.homeworkinbox
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@Composable
+fun Card2(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(HWColors.Card)
+            .border(1.dp, HWColors.Border, RoundedCornerShape(16.dp))
+            .padding(14.dp)
+    ) {
+        content()
+    }
+}
+
+@Composable
+fun StepBtn(text: String, onClick: () -> Unit, accent: Color) {
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(HWColors.Chip)
+            .border(1.dp, HWColors.Border, RoundedCornerShape(10.dp))
+            .clickable { onClick() },
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+fun TimeRow(label: String, minutes: Int, accent: Color, onMinus: () -> Unit, onPlus: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, color = HWColors.Text, fontSize = 14.sp, modifier = Modifier.weight(1f))
+        StepBtn("\u2212", onMinus, accent)
+        Text(
+            String.format("%02d:%02d", minutes / 60, minutes % 60),
+            color = HWColors.Text,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(horizontal = 10.dp)
+        )
+        StepBtn("+", onPlus, accent)
+    }
+}
+
+@Composable
+fun SettingsScreen(state: AppState, accent: Color) {
+    var code by remember { mutableStateOf(state.searchCode) }
+    var hex by remember { mutableStateOf(hexOf(state.accent)) }
+    var eve by remember { mutableStateOf(Prefs.eveMinutes(state.appContext)) }
+    var morn by remember { mutableStateOf(Prefs.mornMinutes(state.appContext)) }
+    val btnColors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF0A0C12))
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp)
+    ) {
+        Text(
+            "Settings",
+            color = HWColors.Text,
+            fontSize = 26.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Serif
+        )
+        Spacer(Modifier.height(14.dp))
+
+        Card2 {
+            Text("Sync", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text(state.syncStatus, color = HWColors.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = code,
+                onValueChange = { code = it },
+                label = { Text("Sync code") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors(accent)
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = { state.setSyncCode(code) }, colors = btnColors, shape = RoundedCornerShape(12.dp)) {
+                    Text("Save code", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { state.syncNow(false) }, enabled = !state.syncing) {
+                    Text(if (state.syncing) "Syncing\u2026" else "Sync now", color = accent)
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "The app and Pally share tasks on this code. Default: ace-homework",
+                color = HWColors.Muted,
+                fontSize = 11.sp
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Card2 {
+            Text("Reminders", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            TimeRow(
+                label = "Evening before",
+                minutes = eve,
+                accent = accent,
+                onMinus = { eve = ((eve - 30) % 1440 + 1440) % 1440 },
+                onPlus = { eve = (eve + 30) % 1440 }
+            )
+            TimeRow(
+                label = "Morning of",
+                minutes = morn,
+                accent = accent,
+                onMinus = { morn = ((morn - 30) % 1440 + 1440) % 1440 },
+                onPlus = { morn = (morn + 30) % 1440 }
+            )
+            Spacer(Modifier.height(6.dp))
+            Button(onClick = { state.setReminderTimes(eve, morn) }, colors = btnColors, shape = RoundedCornerShape(12.dp)) {
+                Text("Save reminder times", fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Notification sound", color = HWColors.Text, fontSize = 14.sp)
+                    Text("Off makes reminders silent", color = HWColors.Muted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = state.soundOn,
+                    onCheckedChange = { state.setSound(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF0A0C12),
+                        checkedTrackColor = accent,
+                        uncheckedTrackColor = HWColors.Chip,
+                        uncheckedThumbColor = HWColors.Muted
+                    )
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Card2 {
+            Text("Look", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(8.dp))
+            Text("Accent colour", color = HWColors.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(8.dp))
+            Row {
+                for (c in ACCENT_CHOICES) {
+                    val ci = c.toInt()
+                    val sel = state.accent == ci
+                    Box(
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .size(34.dp)
+                            .clip(CircleShape)
+                            .background(Color(c))
+                            .border(2.dp, if (sel) HWColors.Text else Color.Transparent, CircleShape)
+                            .clickable {
+                                state.setAccent(ci)
+                                hex = hexOf(ci)
+                            }
+                    )
+                }
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = hex,
+                    onValueChange = { hex = it },
+                    label = { Text("Hex") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = fieldColors(accent)
+                )
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = { parseHex(hex)?.let { state.setAccent(it) } },
+                    colors = btnColors,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Apply", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Card2 {
+            Text("About", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text("Homework Inbox 1.0 \u00b7 Kotlin + Compose", color = HWColors.Muted, fontSize = 12.sp)
+            Text("Syncs with Supabase project wwomsattpwhyddvweutj", color = HWColors.Muted, fontSize = 12.sp)
+        }
+        Spacer(Modifier.height(24.dp))
+    }
+}
