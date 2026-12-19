@@ -70,6 +70,8 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
     var subjectFilter by remember { mutableStateOf<String?>(null) }
     var archive by remember { mutableStateOf(false) }
     var selectedDay by remember { mutableStateOf<Long?>(null) }
+    var selectMode by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
 
     val active = state.tasks.filter { !it.deleted }
     val base = if (archive) active.filter { it.done } else active.filter { !it.done }
@@ -161,7 +163,7 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     value = search,
                     onValueChange = { search = it },
                     singleLine = true,
-                    placeholder = { Text("Search tasks", color = HWColors.Muted) },
+                    placeholder = { Text(if (archive) "Search archive" else "Search tasks", color = HWColors.Muted) },
                     trailingIcon = { if (search.isNotEmpty()) Text("\u2715", color = HWColors.Muted, fontSize = 14.sp, modifier = Modifier.clickable { search = "" }.padding(8.dp)) },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -174,10 +176,16 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     subjectFilter = if (picked == null || picked == subjectFilter) null else picked
                 }
                 Row(
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Chip("Archive (" + active.count { it.done } + ")", archive, accent) { archive = !archive }
+                    Chip("Archive (" + active.count { it.done } + ")", archive, accent) {
+                        archive = !archive
+                        selectMode = false
+                        selected = emptySet()
+                    }
                     if (archive && active.any { it.done }) {
                         Spacer(Modifier.width(8.dp))
                         Chip("Clear archive", false, accent) { state.clearArchive() }
@@ -185,6 +193,48 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     if (selectedDay != null) {
                         Spacer(Modifier.width(8.dp))
                         Chip("Clear day", false, accent) { selectedDay = null }
+                    }
+                    Spacer(Modifier.weight(1f))
+                    if (filtered.isNotEmpty() || selectMode) {
+                        Chip(if (selectMode) "Cancel" else "Select", selectMode, accent) {
+                            selectMode = !selectMode
+                            if (!selectMode) selected = emptySet()
+                        }
+                    }
+                }
+                if (selectMode) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(selected.size.toString() + " selected", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Chip("All", false, accent) { selected = filtered.map { it.id }.toSet() }
+                        Chip("None", false, accent) { selected = emptySet() }
+                        Chip("Mark done", false, accent) {
+                            if (selected.isNotEmpty()) {
+                                state.completeMany(selected)
+                                selected = emptySet()
+                                selectMode = false
+                            }
+                        }
+                        Chip("To today", false, accent) {
+                            if (selected.isNotEmpty()) {
+                                state.moveManyToToday(selected)
+                                selected = emptySet()
+                                selectMode = false
+                            }
+                        }
+                        Chip("Delete", false, accent) {
+                            if (selected.isNotEmpty()) {
+                                state.deleteMany(selected)
+                                selected = emptySet()
+                                selectMode = false
+                            }
+                        }
                     }
                 }
             }
@@ -203,8 +253,15 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                         fontSize = 15.sp
                     )
                     if (!archive) {
-                        Spacer(Modifier.height(6.dp))
-                        Text("Tap + to add your first one", color = HWColors.Muted, fontSize = 13.sp)
+                        if (q.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            Chip("Search archive", false, accent) {
+                                archive = true
+                            }
+                        } else {
+                            Spacer(Modifier.height(6.dp))
+                            Text("Tap + to add your first one", color = HWColors.Muted, fontSize = 13.sp)
+                        }
                     }
                 }
             }
@@ -220,7 +277,19 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                 }
             }
             items(sec.tasks, key = { it.id }) { t ->
-                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
+                TaskCard(
+                    t,
+                    accent,
+                    now,
+                    ticked = state.justTicked.contains(t.id),
+                    selectionMode = selectMode,
+                    selected = selected.contains(t.id),
+                    onClick = { onOpen(t) },
+                    onSelectToggle = {
+                        selected = if (selected.contains(t.id)) selected - t.id else selected + t.id
+                    },
+                    onToggle = { state.toggleDone(t) }
+                )
             }
         }
     }
@@ -234,7 +303,7 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
     val tomorrowStart = addDays(todayStart, 1)
     val overdue = active.filter { it.dueAt != null && it.dueAt < now }.sortedBy { it.dueAt }
     val today = active.filter { it.dueAt != null && it.dueAt >= now && startOfDay(it.dueAt) == todayStart }.sortedBy { it.dueAt }
-    val tomorrow = active.filter { it.dueAt != null && startOfDay(it.dueAt) == tomorrowStart }.sortedBy { it.dueAt }
+    val tomorrow = active.filter { it.dueAt != null && it.dueAt >= now && startOfDay(it.dueAt) == tomorrowStart }.sortedBy { it.dueAt }
     val weekEnd = addDays(todayStart, 7)
     val later = active.filter {
         it.dueAt != null && it.dueAt >= now && startOfDay(it.dueAt) > tomorrowStart && startOfDay(it.dueAt) <= weekEnd
@@ -379,6 +448,7 @@ fun WeekStrip(tasks: List<Task>, now: Long, selectedDay: Long?, accent: Color, o
 
 @Composable
 fun SubjectChips(selected: String?, accent: Color, onPick: (String?) -> Unit) {
+    val list = SubjectStore.all()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -402,7 +472,7 @@ fun SubjectChips(selected: String?, accent: Color, onPick: (String?) -> Unit) {
                 fontWeight = if (selAll) FontWeight.Bold else FontWeight.Normal
             )
         }
-        for (s in SUBJECTS) {
+        for (s in list) {
             val sel = selected == s.name
             Row(
                 modifier = Modifier
