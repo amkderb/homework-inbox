@@ -228,6 +228,13 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                                 selectMode = false
                             }
                         }
+                        Chip("To tomorrow", false, accent) {
+                            if (selected.isNotEmpty()) {
+                                state.moveManyToTomorrow(selected)
+                                selected = emptySet()
+                                selectMode = false
+                            }
+                        }
                         Chip("Delete", false, accent) {
                             if (selected.isNotEmpty()) {
                                 state.deleteMany(selected)
@@ -288,7 +295,8 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     onSelectToggle = {
                         selected = if (selected.contains(t.id)) selected - t.id else selected + t.id
                     },
-                    onToggle = { state.toggleDone(t) }
+                    onToggle = { state.toggleDone(t) },
+                    onCheckToggle = { i -> state.toggleChecklist(t, i) }
                 )
             }
         }
@@ -389,7 +397,7 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                 }
             }
             items(sec.tasks, key = { "t-" + it.id }) { t ->
-                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
+                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) }, onCheckToggle = { i -> state.toggleChecklist(t, i) })
             }
         }
     }
