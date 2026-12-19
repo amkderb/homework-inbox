@@ -44,7 +44,7 @@ class SyncEngine(context: Context) {
             val r = remoteById[t.id]
             if (t.dirty) {
                 if (r != null && r.updatedAt > t.updatedAt) {
-                    repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, remindMode = t.remindMode, remindAt = t.remindAt, dirty = false))
+                    repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, remindMode = t.remindMode, remindAt = t.remindAt, checklist = if (r.checklist.isNotEmpty()) r.checklist else t.checklist, dirty = false))
                     down++
                 } else {
                     push(t, code)
@@ -56,7 +56,7 @@ class SyncEngine(context: Context) {
                 repo.markClean(t.id)
                 up++
             } else if (r.updatedAt > t.updatedAt) {
-                repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, remindMode = t.remindMode, remindAt = t.remindAt, dirty = false))
+                repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, remindMode = t.remindMode, remindAt = t.remindAt, checklist = if (r.checklist.isNotEmpty()) r.checklist else t.checklist, dirty = false))
                 down++
             }
         }
@@ -106,7 +106,8 @@ class SyncEngine(context: Context) {
                         syncKey = if (o.isNull("sync_key")) code else o.optString("sync_key", code).ifBlank { code },
                         repeat = if (o.has("repeat_mode") && !o.isNull("repeat_mode")) o.optString("repeat_mode", "none").ifBlank { "none" } else "none",
                         remindMode = if (o.has("remind_mode") && !o.isNull("remind_mode")) o.optString("remind_mode", "default").ifBlank { "default" } else "default",
-                        remindAt = if (o.has("remind_at") && !o.isNull("remind_at")) parseIso(o.optString("remind_at", "")) else null
+                        remindAt = if (o.has("remind_at") && !o.isNull("remind_at")) parseIso(o.optString("remind_at", "")) else null,
+                        checklist = if (o.has("checklist") && !o.isNull("checklist")) decodeChecklist(o.optString("checklist", "")) else emptyList()
                     )
                 )
             }
@@ -147,6 +148,7 @@ class SyncEngine(context: Context) {
             o.put("repeat_mode", t.repeat)
             o.put("remind_mode", t.remindMode)
             if (t.remindAt == null) o.put("remind_at", JSONObject.NULL) else o.put("remind_at", Instant.ofEpochMilli(t.remindAt).toString())
+            o.put("checklist", encodeChecklist(t.checklist))
         }
         return o
     }
