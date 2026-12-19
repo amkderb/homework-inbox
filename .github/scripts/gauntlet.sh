@@ -6,6 +6,19 @@ APK=$(ls apk/*.apk 2>/dev/null | head -n 1)
 if [ -z "$APK" ]; then echo "NO APK FOUND"; exit 1; fi
 echo "APK: $APK"
 
+# The Gauntlet must never touch Ace's real sync key. It runs the app on its own
+# key (gauntlet-test) and wipes every row that key ever wrote, before and after.
+SYNC_KEY=gauntlet-test
+SB_URL="https://wwomsattpwhyddvweutj.supabase.co"
+SB_KEY="sb_publishable_MyAImVTkCJxN6d0EsT3w3g_A9vxtc-V"
+cleanup_test_rows() {
+  curl -s -o /dev/null -X DELETE \
+    "$SB_URL/rest/v1/homework_tasks?sync_key=eq.$SYNC_KEY" \
+    -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" || true
+}
+trap cleanup_test_rows EXIT INT TERM
+cleanup_test_rows
+
 dump() {
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
   adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
@@ -22,6 +35,24 @@ adb shell wm dismiss-keyguard || true
 adb uninstall com.ace.homeworkinbox >/dev/null 2>&1 || true
 adb install -r "$APK" || { echo "INSTALL FAILED"; exit 1; }
 adb shell pm grant com.ace.homeworkinbox android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+
+# Point the freshly installed app at the gauntlet-test sync key before it ever
+# opens, so its first auto-sync never writes test tasks onto Ace's ace-homework key.
+cat > /tmp/homework_prefs.xml <<'XML'
+<?xml version='1.0' encoding='utf-8' standalone='yes' ?>
+<map>
+    <string name="sync_code">gauntlet-test</string>
+</map>
+XML
+adb push /tmp/homework_prefs.xml /data/local/tmp/homework_prefs.xml >/dev/null || { echo "SYNC KEY: could not push prefs"; exit 1; }
+adb shell "run-as com.ace.homeworkinbox mkdir -p shared_prefs" || { echo "SYNC KEY: could not reach app prefs"; exit 1; }
+adb shell "run-as com.ace.homeworkinbox cp /data/local/tmp/homework_prefs.xml shared_prefs/homework_prefs.xml" || { echo "SYNC KEY: could not write prefs"; exit 1; }
+if ! adb shell "run-as com.ace.homeworkinbox cat shared_prefs/homework_prefs.xml" | grep -q 'gauntlet-test'; then
+  echo "SYNC KEY: gauntlet-test not set, refusing to run against ace-homework"
+  exit 1
+fi
+echo "SYNC KEY OK: gauntlet-test"
+
 adb logcat -c
 adb shell am start -W -n com.ace.homeworkinbox/.MainActivity
 sleep 8
@@ -149,6 +180,12 @@ python3 .github/scripts/tap.py text "Settings tab" || echo "settings tab not fou
 sleep 2
 adb exec-out screencap -p > "$OUT/07-settings.png"
 dump ui-07-settings.xml
+if ! grep -q 'text="gauntlet-test"' "$OUT/ui-07-settings.xml"; then
+  echo "SYNC KEY: settings does not show gauntlet-test"
+  grep -o 'text="[^"]*"' "$OUT/ui-07-settings.xml" | head -n 40
+  exit 1
+fi
+echo "SYNC SCREEN KEY OK: gauntlet-test"
 python3 .github/scripts/tap.py text "Sync now" || echo "sync now not found"
 sleep 5
 adb exec-out screencap -p > "$OUT/10-settings-synced.png"
@@ -213,5 +250,7 @@ fi
 PID=$(adb shell pidof com.ace.homeworkinbox || true)
 echo "PID=$PID"
 if [ -z "$PID" ]; then echo "APP NOT RUNNING AT END"; exit 1; fi
+# Remove every row the test key wrote so nothing lingers in Supabase
+cleanup_test_rows
 ls -la "$OUT"
 echo "GAUNTLET PASSED"
