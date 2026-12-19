@@ -1,0 +1,31 @@
+name: Patch Run
+on:
+  push:
+    paths:
+      - .github/workflows/patch-run.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Apply the 1.2 patch, push it, remove the temp workflows
+        run: |
+          python3 - <<'PY'
+          import re, base64, gzip
+          s = open('.github/workflows/patch-1-2.yml', encoding='utf-8').read()
+          m = re.search(r"<<'B64EOF'\n(.*?)\nB64EOF", s, re.S)
+          data = gzip.decompress(base64.b64decode(''.join(m.group(1).split())))
+          open('/tmp/p12.patch', 'wb').write(data)
+          print('patch bytes', len(data))
+          PY
+          git apply --verbose /tmp/p12.patch
+          chmod +x .github/scripts/gauntlet.sh
+          git rm -q .github/workflows/patch-1-2.yml .github/workflows/patch-run.yml
+          git config user.name "Ahmed"
+          git config user.email "80975260+amkderb@users.noreply.github.com"
+          git add -A
+          git commit -m "Homework Inbox 1.2: live date detect, sync status, reminder actions, note fix, week progress"
+          git push origin HEAD:main
