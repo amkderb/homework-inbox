@@ -202,7 +202,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
                             .background(Color(c))
                             .border(2.dp, if (sel) HWColors.Text else Color.Transparent, CircleShape)
                             .clickable {
-                                state.setAccent(ci)
+                                state.pickAccent(ci)
                                 hex = hexOf(ci)
                             }
                     )
@@ -221,7 +221,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    onClick = { parseHex(hex)?.let { state.setAccent(it) } },
+                    onClick = { parseHex(hex)?.let { state.pickAccent(it) } },
                     colors = btnColors,
                     shape = RoundedCornerShape(12.dp)
                 ) {
