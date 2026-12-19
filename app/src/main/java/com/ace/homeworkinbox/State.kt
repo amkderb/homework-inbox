@@ -154,7 +154,7 @@ class AppState(context: Context) {
         persist(prev.copy(updatedAt = System.currentTimeMillis(), dirty = true), "Undone")
     }
 
-    fun setAccent(argb: Int) {
+    fun pickAccent(argb: Int) {
         accent = argb
         Prefs.setAccent(appContext, argb)
     }
