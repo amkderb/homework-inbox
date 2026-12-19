@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,8 +42,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +55,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -97,6 +101,8 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
     var photo by remember { mutableStateOf(existing?.photo) }
     var checklist by remember { mutableStateOf(existing?.checklist ?: emptyList()) }
     var newCheck by remember { mutableStateOf("") }
+    var dragIndex by remember { mutableStateOf(-1) }
+    var dragOffset by remember { mutableStateOf(0f) }
     var showCalendar by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var camPath by remember { mutableStateOf<String?>(null) }
@@ -521,12 +527,69 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                     if (checklist.isNotEmpty()) {
                         Spacer(Modifier.height(4.dp))
                         for ((i, c) in checklist.withIndex()) {
+                            val dragging = i == dragIndex
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 2.dp)
+                                    .height(40.dp)
+                                    .graphicsLayer { translationY = if (dragging) dragOffset else 0f }
+                                    .zIndex(if (dragging) 1f else 0f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (dragging) HWColors.Card else Color.Transparent)
                             ) {
+                                Text(
+                                    "\u2261",
+                                    color = if (dragging) accent else HWColors.Muted,
+                                    fontSize = 17.sp,
+                                    modifier = Modifier
+                                        .width(32.dp)
+                                        .padding(vertical = 6.dp)
+                                        .semantics { contentDescription = "Reorder step" }
+                                        .pointerInput(checklist.size) {
+                                            detectDragGestures(
+                                                onDragStart = {
+                                                    dragIndex = i
+                                                    dragOffset = 0f
+                                                },
+                                                onDragEnd = {
+                                                    dragIndex = -1
+                                                    dragOffset = 0f
+                                                },
+                                                onDragCancel = {
+                                                    dragIndex = -1
+                                                    dragOffset = 0f
+                                                },
+                                                onDrag = { change, amount ->
+                                                    change.consume()
+                                                    if (dragIndex >= 0) {
+                                                        dragOffset += amount.y
+                                                        val rowPx = 40.dp.toPx()
+                                                        while (dragOffset > rowPx && dragIndex < checklist.size - 1) {
+                                                            val from = dragIndex
+                                                            val list = checklist.toMutableList()
+                                                            val moved = list.removeAt(from)
+                                                            list.add(from + 1, moved)
+                                                            checklist = list
+                                                            dragIndex = from + 1
+                                                            dragOffset -= rowPx
+                                                        }
+                                                        while (dragOffset < -rowPx && dragIndex > 0) {
+                                                            val from = dragIndex
+                                                            val list = checklist.toMutableList()
+                                                            val moved = list.removeAt(from)
+                                                            list.add(from - 1, moved)
+                                                            checklist = list
+                                                            dragIndex = from - 1
+                                                            dragOffset += rowPx
+                                                        }
+                                                        if (dragIndex == 0) dragOffset = dragOffset.coerceAtLeast(0f)
+                                                        if (dragIndex == checklist.size - 1) dragOffset = dragOffset.coerceAtMost(0f)
+                                                    }
+                                                }
+                                            )
+                                        }
+                                )
                                 Box(
                                     modifier = Modifier
                                         .size(28.dp)
@@ -565,11 +628,19 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                 )
                             }
                         }
-                        Text(
-                            checklist.count { it.done }.toString() + " of " + checklist.size + " done",
-                            color = HWColors.Muted,
-                            fontSize = 11.sp
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                checklist.count { it.done }.toString() + " of " + checklist.size + " done",
+                                color = HWColors.Muted,
+                                fontSize = 11.sp
+                            )
+                            if (checklist.any { it.done }) {
+                                Spacer(Modifier.width(8.dp))
+                                QuickChip("Clear done", false, accent) {
+                                    checklist = checklist.filter { !it.done }
+                                }
+                            }
+                        }
                     }
                     Spacer(Modifier.height(12.dp))
                     Text("Photo", color = HWColors.Muted, fontSize = 12.sp)
@@ -602,6 +673,32 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                     }
                     if (existing != null) {
                         Spacer(Modifier.height(16.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = {
+                                state.addTask(title.trim(), subject, dueAt, note, priority, photo, repeat, remindMode, if (remindMode == "custom") remindAt else null, checklist.map { it.copy(done = false) })
+                                onDismiss()
+                            }) {
+                                Text("Duplicate", color = accent, fontWeight = FontWeight.Bold)
+                            }
+                            Spacer(Modifier.width(4.dp))
+                            TextButton(onClick = {
+                                val lines = ArrayList<String>()
+                                lines.add(title.trim() + " (" + subject + ")")
+                                if (dueAt != null) lines.add("Due " + dueText(dueAt, System.currentTimeMillis()))
+                                if (note.isNotBlank()) lines.add(note)
+                                for (c in checklist) lines.add((if (c.done) "[x] " else "[ ] ") + c.text)
+                                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                                send.type = "text/plain"
+                                send.putExtra(android.content.Intent.EXTRA_SUBJECT, title.trim())
+                                send.putExtra(android.content.Intent.EXTRA_TEXT, lines.joinToString("\n"))
+                                try {
+                                    context.startActivity(android.content.Intent.createChooser(send, "Share task"))
+                                } catch (e: Exception) {
+                                }
+                            }) {
+                                Text("Share", color = accent, fontWeight = FontWeight.Bold)
+                            }
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (existing.repeat != "none" && existing.dueAt != null) {
                                 TextButton(onClick = {
