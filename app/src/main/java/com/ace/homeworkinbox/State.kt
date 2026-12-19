@@ -32,8 +32,11 @@ class AppState(context: Context) {
     var soundOn by mutableStateOf(Prefs.sound(appContext))
     var searchCode by mutableStateOf(Prefs.syncCode(appContext))
     var justTicked by mutableStateOf<Set<String>>(emptySet())
-    private var undoTask: Task? = null
-    private var undoSpawnId: String? = null
+    var textScale by mutableStateOf(Prefs.textScale(appContext))
+    var digestOn by mutableStateOf(Prefs.digestOn(appContext))
+    var digestMinutes by mutableStateOf(Prefs.digestMinutes(appContext))
+    private var undoItems: List<Task> = emptyList()
+    private var undoSpawnIds: List<String> = emptyList()
 
     private fun initialSyncStatus(): String {
         val last = Prefs.lastSync(appContext)
@@ -54,6 +57,7 @@ class AppState(context: Context) {
     fun open() {
         load()
         syncNow(true)
+        DailyDigest.schedule(appContext)
     }
 
     fun syncNow(silent: Boolean) {
@@ -131,8 +135,8 @@ class AppState(context: Context) {
     }
 
     private fun persist(t: Task, msg: String, removeId: String? = null) {
-        undoTask = null
-        undoSpawnId = null
+        undoItems = emptyList()
+        undoSpawnIds = emptyList()
         justTicked = emptySet()
         tasks = tasks.filter { it.id != t.id && it.id != removeId } + t
         event = UiEvent(msg, false)
@@ -152,8 +156,8 @@ class AppState(context: Context) {
 
     fun toggleDone(t: Task) {
         val now = System.currentTimeMillis()
-        undoTask = t
-        undoSpawnId = null
+        undoItems = listOf(t)
+        undoSpawnIds = emptyList()
         if (!t.done) {
             justTicked = justTicked + t.id
             val updated = t.copy(done = true, updatedAt = now, dirty = true)
@@ -165,7 +169,7 @@ class AppState(context: Context) {
                         spawnedId = spawnNextCopy(repo, updated, now)?.id
                     }
                 }
-                undoSpawnId = spawnedId
+                undoSpawnIds = listOfNotNull(spawnedId)
                 delay(900)
                 justTicked = justTicked - t.id
                 val list = withContext(Dispatchers.IO) { repo.all() }
@@ -177,6 +181,8 @@ class AppState(context: Context) {
                 event = UiEvent("Marked done", true)
             }
         } else {
+            undoItems = listOf(t)
+            undoSpawnIds = emptyList()
             val updated = t.copy(done = false, updatedAt = now, dirty = true)
             tasks = tasks.map { if (it.id == t.id) updated else it }
             scope.launch {
@@ -195,40 +201,45 @@ class AppState(context: Context) {
     fun completeMany(ids: Set<String>) {
         if (ids.isEmpty()) return
         val now = System.currentTimeMillis()
-        undoTask = null
-        undoSpawnId = null
         justTicked = emptySet()
         val targets = tasks.filter { ids.contains(it.id) && !it.done && !it.deleted }
         if (targets.isEmpty()) return
+        undoItems = targets
+        undoSpawnIds = emptyList()
         tasks = tasks.map { cur ->
             if (ids.contains(cur.id) && !cur.done) cur.copy(done = true, updatedAt = now, dirty = true) else cur
         }
         scope.launch {
+            val spawned = ArrayList<String>()
             withContext(Dispatchers.IO) {
                 for (t in targets) {
                     val u = t.copy(done = true, updatedAt = now, dirty = true)
                     repo.upsert(u)
-                    if (u.repeat != "none" && u.dueAt != null) spawnNextCopy(repo, u, now)
+                    if (u.repeat != "none" && u.dueAt != null) {
+                        val next = spawnNextCopy(repo, u, now)
+                        if (next != null) spawned.add(next.id)
+                    }
                 }
             }
+            undoSpawnIds = spawned
             val list = withContext(Dispatchers.IO) { repo.all() }
             tasks = list
             withContext(Dispatchers.IO) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
-            event = UiEvent(targets.size.toString() + " marked done", false)
+            event = UiEvent(targets.size.toString() + " marked done", true)
         }
     }
 
     fun deleteMany(ids: Set<String>) {
         if (ids.isEmpty()) return
         val now = System.currentTimeMillis()
-        undoTask = null
-        undoSpawnId = null
         justTicked = emptySet()
         val targets = tasks.filter { ids.contains(it.id) && !it.deleted }
         if (targets.isEmpty()) return
+        undoItems = targets.map { it.copy(photo = null) }
+        undoSpawnIds = emptyList()
         tasks = tasks.filter { !ids.contains(it.id) }
         scope.launch {
             withContext(Dispatchers.IO) {
@@ -243,7 +254,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
-            event = UiEvent(targets.size.toString() + " deleted", false)
+            event = UiEvent(targets.size.toString() + " deleted", true)
         }
     }
 
@@ -255,14 +266,33 @@ class AppState(context: Context) {
         moveManyToDay(ids, addDays(startOfDay(System.currentTimeMillis()), 1), "tomorrow")
     }
 
+    fun moveManyToNextWeek(ids: Set<String>) {
+        moveManyToDay(ids, addDays(startOfDay(System.currentTimeMillis()), 7), "next week")
+    }
+
+    fun duplicateTask(t: Task) {
+        val now = System.currentTimeMillis()
+        val copy = t.copy(
+            id = UUID.randomUUID().toString(),
+            done = false,
+            updatedAt = now,
+            deleted = false,
+            photo = null,
+            dirty = true,
+            syncKey = Prefs.syncCode(appContext),
+            checklist = t.checklist.map { it.copy(done = false) }
+        )
+        persist(copy, "Task duplicated")
+    }
+
     private fun moveManyToDay(ids: Set<String>, dayStart: Long, label: String) {
         if (ids.isEmpty()) return
         val now = System.currentTimeMillis()
-        undoTask = null
-        undoSpawnId = null
         justTicked = emptySet()
         val targets = tasks.filter { ids.contains(it.id) && !it.deleted && !it.done }
         if (targets.isEmpty()) return
+        undoItems = targets
+        undoSpawnIds = emptyList()
         val updated = ArrayList<Task>()
         for (t in targets) {
             val d = t.dueAt
@@ -296,7 +326,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
-            event = UiEvent(updated.size.toString() + " moved to " + label, false)
+            event = UiEvent(updated.size.toString() + " moved to " + label, true)
         }
     }
 
@@ -330,8 +360,8 @@ class AppState(context: Context) {
     }
 
     fun deleteTask(t: Task) {
-        undoTask = if (t.photo != null) t.copy(photo = null) else t
-        undoSpawnId = null
+        undoItems = listOf(if (t.photo != null) t.copy(photo = null) else t)
+        undoSpawnIds = emptyList()
         val tomb = t.copy(deleted = true, updatedAt = System.currentTimeMillis(), dirty = true, photo = null)
         tasks = tasks.filter { it.id != t.id }
         scope.launch {
@@ -350,12 +380,27 @@ class AppState(context: Context) {
     }
 
     fun undoLast() {
-        val prev = undoTask ?: return
-        undoTask = null
-        val spawned = undoSpawnId
-        undoSpawnId = null
+        val prev = undoItems
+        if (prev.isEmpty()) return
+        val spawned = undoSpawnIds
+        undoItems = emptyList()
+        undoSpawnIds = emptyList()
         justTicked = emptySet()
-        persist(prev.copy(updatedAt = System.currentTimeMillis(), dirty = true), "Undone", spawned)
+        val now = System.currentTimeMillis()
+        tasks = tasks.filter { it.id !in spawned }
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                for (id in spawned) repo.deleteHard(id)
+                for (t in prev) repo.upsert(t.copy(updatedAt = now, dirty = true))
+            }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+            event = UiEvent("Undone", false)
+        }
     }
 
     fun rescheduleOverdue() {
@@ -379,8 +424,8 @@ class AppState(context: Context) {
             }
             updated.add(t.copy(dueAt = at, updatedAt = now, dirty = true))
         }
-        undoTask = null
-        undoSpawnId = null
+        undoItems = overdue
+        undoSpawnIds = emptyList()
         justTicked = emptySet()
         tasks = tasks.map { cur ->
             val u = updated.firstOrNull { it.id == cur.id }
@@ -396,7 +441,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
-            event = UiEvent(updated.size.toString() + " moved to today", false)
+            event = UiEvent(updated.size.toString() + " moved to today", true)
         }
     }
 
@@ -404,8 +449,8 @@ class AppState(context: Context) {
         val now = System.currentTimeMillis()
         val doneTasks = tasks.filter { !it.deleted && it.done }
         if (doneTasks.isEmpty()) return
-        undoTask = null
-        undoSpawnId = null
+        undoItems = doneTasks.map { it.copy(photo = null) }
+        undoSpawnIds = emptyList()
         justTicked = emptySet()
         tasks = tasks.filter { !(!it.deleted && it.done) }
         scope.launch {
@@ -421,7 +466,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
-            event = UiEvent("Archive cleared", false)
+            event = UiEvent("Archive cleared", true)
         }
     }
 
@@ -491,6 +536,25 @@ class AppState(context: Context) {
     fun setSound(on: Boolean) {
         soundOn = on
         Prefs.setSound(appContext, on)
+    }
+
+    fun setDigest(on: Boolean) {
+        digestOn = on
+        Prefs.setDigestOn(appContext, on)
+        DailyDigest.schedule(appContext)
+        event = UiEvent(if (on) "Daily summary on" else "Daily summary off", false)
+    }
+
+    fun setDigestTime(minutes: Int) {
+        val m = ((minutes % 1440) + 1440) % 1440
+        digestMinutes = m
+        Prefs.setDigestMinutes(appContext, m)
+        DailyDigest.schedule(appContext)
+    }
+
+    fun setTextScale(v: Float) {
+        textScale = v
+        Prefs.setTextScale(appContext, v)
     }
 
     fun setReminderTimes(eveMinutes: Int, mornMinutes: Int) {

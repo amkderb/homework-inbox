@@ -154,7 +154,7 @@ fun HomeworkApp(
     }
 
     val accent = Color(state.accent)
-    HomeworkTheme(accent) {
+    HomeworkTheme(accent, state.textScale) {
         Scaffold(
             containerColor = HWColors.Bg,
             snackbarHost = {

@@ -6,8 +6,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TaskCard(
     t: Task,
@@ -58,7 +61,8 @@ fun TaskCard(
     onClick: () -> Unit,
     onSelectToggle: (() -> Unit)? = null,
     onToggle: () -> Unit,
-    onCheckToggle: ((Int) -> Unit)? = null
+    onCheckToggle: ((Int) -> Unit)? = null,
+    onLongPress: (() -> Unit)? = null
 ) {
     val showDone = t.done || ticked
     val overdue = t.dueAt != null && !showDone && t.dueAt < now
@@ -82,7 +86,10 @@ fun TaskCard(
             .clip(RoundedCornerShape(14.dp))
             .background(if (selected) accent.copy(alpha = 0.12f) else HWColors.Card)
             .border(1.dp, if (selected) accent else HWColors.Border, RoundedCornerShape(14.dp))
-            .clickable { if (selectionMode) onSelectToggle?.invoke() else onClick() }
+            .combinedClickable(
+                onClick = { if (selectionMode) onSelectToggle?.invoke() else onClick() },
+                onLongClick = { if (!selectionMode) onLongPress?.invoke() }
+            )
             .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

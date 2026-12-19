@@ -75,6 +75,7 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
     var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
     val context = LocalContext.current
     var sortMode by remember { mutableStateOf(Prefs.sortMode(context)) }
+    var actionTask by remember { mutableStateOf<Task?>(null) }
 
     val active = state.tasks.filter { !it.deleted }
     val base = if (archive) active.filter { it.done } else active.filter { !it.done }
@@ -264,6 +265,13 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                                 selectMode = false
                             }
                         }
+                        Chip("Next week", false, accent) {
+                            if (selected.isNotEmpty()) {
+                                state.moveManyToNextWeek(selected)
+                                selected = emptySet()
+                                selectMode = false
+                            }
+                        }
                         Chip("Delete", false, accent) {
                             if (selected.isNotEmpty()) {
                                 state.deleteMany(selected)
@@ -325,10 +333,15 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                         selected = if (selected.contains(t.id)) selected - t.id else selected + t.id
                     },
                     onToggle = { state.toggleDone(t) },
-                    onCheckToggle = { i -> state.toggleChecklist(t, i) }
+                    onCheckToggle = { i -> state.toggleChecklist(t, i) },
+                    onLongPress = { actionTask = t }
                 )
             }
         }
+    }
+    val at = actionTask
+    if (at != null) {
+        TaskQuickMenu(state, at, accent, onEdit = { onOpen(it) }, onDismiss = { actionTask = null })
     }
 }
 
@@ -350,6 +363,7 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
     if (today.isNotEmpty()) sections.add(Section("Today", accent, today))
     if (tomorrow.isNotEmpty()) sections.add(Section("Tomorrow", HWColors.Text, tomorrow))
     if (later.isNotEmpty()) sections.add(Section("Later this week", HWColors.Text, later))
+    var actionTask by remember { mutableStateOf<Task?>(null) }
 
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "today-top") {
@@ -426,9 +440,13 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                 }
             }
             items(sec.tasks, key = { "t-" + it.id }) { t ->
-                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) }, onCheckToggle = { i -> state.toggleChecklist(t, i) })
+                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) }, onCheckToggle = { i -> state.toggleChecklist(t, i) }, onLongPress = { actionTask = t })
             }
         }
+    }
+    val at = actionTask
+    if (at != null) {
+        TaskQuickMenu(state, at, accent, onEdit = { onOpen(it) }, onDismiss = { actionTask = null })
     }
 }
 

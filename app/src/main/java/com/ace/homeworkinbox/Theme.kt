@@ -3,9 +3,12 @@ package com.ace.homeworkinbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 
 object HWColors {
     private val amoledState = mutableStateOf(false)
@@ -33,7 +36,7 @@ val ACCENT_CHOICES: List<Long> = listOf(
 )
 
 @Composable
-fun HomeworkTheme(accent: Color, content: @Composable () -> Unit) {
+fun HomeworkTheme(accent: Color, fontScale: Float = 1f, content: @Composable () -> Unit) {
     val scheme = darkColorScheme(
         primary = accent,
         onPrimary = Color(0xFF0A0C12),
@@ -47,7 +50,12 @@ fun HomeworkTheme(accent: Color, content: @Composable () -> Unit) {
         outline = HWColors.Border,
         error = HWColors.Red
     )
-    MaterialTheme(colorScheme = scheme, typography = Typography(), content = content)
+    val currentDensity = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(currentDensity.density, currentDensity.fontScale * fontScale)
+    ) {
+        MaterialTheme(colorScheme = scheme, typography = Typography(), content = content)
+    }
 }
 
-const val APP_VERSION = "1.4"
+const val APP_VERSION = "1.7"

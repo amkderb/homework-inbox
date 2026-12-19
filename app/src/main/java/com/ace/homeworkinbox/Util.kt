@@ -1,6 +1,7 @@
 package com.ace.homeworkinbox
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.ui.graphics.ImageBitmap
@@ -145,13 +146,54 @@ fun saveImageToFiles(context: Context, uri: Uri): String? {
     }
 }
 
-fun repeatLabel(rule: String): String = when (rule) {
-    "daily" -> "Daily"
-    "weekdays" -> "Weekdays"
-    "weekly" -> "Weekly"
-    "biweekly" -> "Every 2 weeks"
-    "monthly" -> "Monthly"
-    else -> "Once"
+fun dayShort(dow: Int): String = when (dow) {
+    Calendar.SUNDAY -> "Sun"
+    Calendar.MONDAY -> "Mon"
+    Calendar.TUESDAY -> "Tue"
+    Calendar.WEDNESDAY -> "Wed"
+    Calendar.THURSDAY -> "Thu"
+    Calendar.FRIDAY -> "Fri"
+    Calendar.SATURDAY -> "Sat"
+    else -> "?"
+}
+
+fun parseRepeatDays(rule: String): List<Int> {
+    if (!rule.startsWith("days:")) return emptyList()
+    return rule.removePrefix("days:").split(",").mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..7 }.distinct().sorted()
+}
+
+fun repeatDaysRule(days: Collection<Int>): String = "days:" + days.filter { it in 1..7 }.distinct().sorted().joinToString(",")
+
+fun repeatLabel(rule: String): String {
+    if (rule.startsWith("days:")) {
+        val days = parseRepeatDays(rule)
+        if (days.isEmpty()) return "Weekly"
+        return days.joinToString(", ") { dayShort(it) }
+    }
+    return when (rule) {
+        "daily" -> "Daily"
+        "weekdays" -> "Weekdays"
+        "weekly" -> "Weekly"
+        "biweekly" -> "Every 2 weeks"
+        "monthly" -> "Monthly"
+        else -> "Once"
+    }
+}
+
+fun shareTaskText(context: Context, t: Task) {
+    val lines = ArrayList<String>()
+    lines.add(t.title + " (" + t.subject + ")")
+    if (t.dueAt != null) lines.add("Due " + dueText(t.dueAt, System.currentTimeMillis()))
+    if (t.note.isNotBlank()) lines.add(t.note)
+    for (c in t.checklist) lines.add((if (c.done) "[x] " else "[ ] ") + c.text)
+    val send = Intent(Intent.ACTION_SEND)
+    send.type = "text/plain"
+    send.putExtra(Intent.EXTRA_SUBJECT, t.title)
+    send.putExtra(Intent.EXTRA_TEXT, lines.joinToString("\n"))
+    try {
+        context.startActivity(Intent.createChooser(send, "Share task"))
+    } catch (e: Exception) {
+    }
 }
 
 fun reminderSummary(mode: String, at: Long?): String = when (mode) {
@@ -169,6 +211,17 @@ fun advanceRepeat(dueAt: Long, rule: String): Long? {
     val now = System.currentTimeMillis()
     val cal = Calendar.getInstance()
     cal.timeInMillis = dueAt
+    if (rule.startsWith("days:")) {
+        val days = parseRepeatDays(rule).toSet()
+        if (days.isEmpty()) return advanceRepeat(dueAt, "weekly")
+        var guard = 0
+        while (guard < 500) {
+            cal.add(Calendar.DAY_OF_YEAR, 1)
+            guard++
+            if (days.contains(cal.get(Calendar.DAY_OF_WEEK)) && cal.timeInMillis > now) break
+        }
+        return cal.timeInMillis
+    }
     if (rule == "weekdays") {
         var guard = 0
         while (guard < 500) {

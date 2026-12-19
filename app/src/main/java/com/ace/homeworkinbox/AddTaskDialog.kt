@@ -95,6 +95,7 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
     var note by remember { mutableStateOf(existing?.note ?: "") }
     var priority by remember { mutableStateOf(existing?.priority ?: 1) }
     var repeat by remember { mutableStateOf(existing?.repeat ?: "none") }
+    var customDays by remember { mutableStateOf(parseRepeatDays(existing?.repeat ?: "none").toSet()) }
     var remindMode by remember { mutableStateOf(existing?.remindMode ?: "default") }
     var remindAt by remember { mutableStateOf(existing?.remindAt) }
     var showRemindPicker by remember { mutableStateOf(false) }
@@ -227,12 +228,13 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                 error = "Pick a time for the custom reminder"
                             } else {
                                 val finalCheck = if (newCheck.trim().isNotEmpty()) checklist + CheckItem(newCheck.trim(), false) else checklist
+                                val finalRepeat = if (repeat.startsWith("days:") && parseRepeatDays(repeat).isEmpty()) "weekly" else repeat
                                 if (existing == null) {
                                     val p = if (!dueTouched) DateParser.parse(title) else null
                                     val clean = p?.title?.trim().orEmpty()
                                     val finalTitle = if (clean.isNotEmpty()) clean else title.trim()
                                     val finalDue = if (!dueTouched) p?.dueAt else dueAt
-                                    state.addTask(finalTitle, subject, finalDue, note, priority, photo, repeat, remindMode, if (remindMode == "custom") remindAt else null, finalCheck)
+                                    state.addTask(finalTitle, subject, finalDue, note, priority, photo, finalRepeat, remindMode, if (remindMode == "custom") remindAt else null, finalCheck)
                                 } else {
                                     state.updateTask(
                                         existing.copy(
@@ -242,7 +244,7 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                             note = note,
                                             priority = priority,
                                             photo = photo,
-                                            repeat = repeat,
+                                            repeat = finalRepeat,
                                             remindMode = remindMode,
                                             remindAt = if (remindMode == "custom") remindAt else null,
                                             checklist = finalCheck
@@ -462,11 +464,39 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                         QuickChip("Weekly", repeat == "weekly", accent) { repeat = "weekly" }
                         QuickChip("Every 2 weeks", repeat == "biweekly", accent) { repeat = "biweekly" }
                         QuickChip("Monthly", repeat == "monthly", accent) { repeat = "monthly" }
+                        QuickChip("Pick days", repeat.startsWith("days:"), accent) {
+                            repeat = if (repeat.startsWith("days:")) "none" else if (customDays.isNotEmpty()) repeatDaysRule(customDays) else "days:"
+                        }
+                    }
+                    if (repeat.startsWith("days:")) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val week = listOf(
+                                Calendar.SUNDAY, Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+                                Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY
+                            )
+                            for (d in week) {
+                                val on = customDays.contains(d)
+                                QuickChip(dayShort(d), on, accent) {
+                                    val next = if (on) customDays - d else customDays + d
+                                    customDays = next
+                                    repeat = if (next.isEmpty()) "days:" else repeatDaysRule(next)
+                                }
+                            }
+                        }
                     }
                     if (repeat != "none") {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Ticking it done adds the next " + repeatLabel(repeat).lowercase() + " copy",
+                            if (repeat.startsWith("days:")) {
+                                if (parseRepeatDays(repeat).isEmpty()) "Pick at least one day"
+                                else "Ticking it done adds the next copy on " + repeatLabel(repeat)
+                            } else {
+                                "Ticking it done adds the next " + repeatLabel(repeat).lowercase() + " copy"
+                            },
                             color = HWColors.Muted,
                             fontSize = 11.sp
                         )

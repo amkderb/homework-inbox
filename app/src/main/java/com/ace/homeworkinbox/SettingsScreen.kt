@@ -99,6 +99,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
     var hex by remember { mutableStateOf(hexOf(state.accent)) }
     var eve by remember { mutableStateOf(Prefs.eveMinutes(state.appContext)) }
     var morn by remember { mutableStateOf(Prefs.mornMinutes(state.appContext)) }
+    var digestMin by remember { mutableStateOf(state.digestMinutes) }
     var newSubjectName by remember { mutableStateOf("") }
     var newSubjectColor by remember { mutableStateOf(SUBJECT_COLORS.first()) }
     var subjectError by remember { mutableStateOf<String?>(null) }
@@ -209,6 +210,38 @@ fun SettingsScreen(state: AppState, accent: Color) {
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Daily summary", color = HWColors.Text, fontSize = 14.sp)
+                    Text("One morning notification listing what is due today and overdue", color = HWColors.Muted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = state.digestOn,
+                    onCheckedChange = { state.setDigest(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF0A0C12),
+                        checkedTrackColor = accent,
+                        uncheckedTrackColor = HWColors.Chip,
+                        uncheckedThumbColor = HWColors.Muted
+                    )
+                )
+            }
+            if (state.digestOn) {
+                TimeRow(
+                    label = "Summary time",
+                    minutes = digestMin,
+                    accent = accent,
+                    onMinus = {
+                        digestMin = ((digestMin - 30) % 1440 + 1440) % 1440
+                        state.setDigestTime(digestMin)
+                    },
+                    onPlus = {
+                        digestMin = (digestMin + 30) % 1440
+                        state.setDigestTime(digestMin)
+                    }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { Notifications.showTest(state.appContext) }) {
                     Text("Send test reminder", color = accent, fontWeight = FontWeight.Bold)
                 }
@@ -295,6 +328,14 @@ fun SettingsScreen(state: AppState, accent: Color) {
             }
             Spacer(Modifier.height(4.dp))
             Text("AMOLED uses pure black backgrounds", color = HWColors.Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
+            Text("Text size", color = HWColors.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Chip("Normal", state.textScale == 1f, accent) { state.setTextScale(1f) }
+                Chip("Large", state.textScale == 1.15f, accent) { state.setTextScale(1.15f) }
+                Chip("Extra large", state.textScale == 1.3f, accent) { state.setTextScale(1.3f) }
+            }
             Spacer(Modifier.height(10.dp))
             Text("Accent colour", color = HWColors.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))

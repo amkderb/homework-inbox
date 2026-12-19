@@ -53,8 +53,12 @@ def main():
     x = (int(m.group(1)) + int(m.group(3))) // 2
     y = (int(m.group(2)) + int(m.group(4))) // 2
     label = match.attrib.get("content-desc", "") or match.attrib.get("text", "")
-    print("TAP", mode, target, "->", label, "at", x, y)
-    subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if mode == "longpress":
+        print("LONGPRESS text", target, "->", label, "at", x, y)
+        subprocess.run(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), "900"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    else:
+        print("TAP", mode, target, "->", label, "at", x, y)
+        subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 if __name__ == "__main__":

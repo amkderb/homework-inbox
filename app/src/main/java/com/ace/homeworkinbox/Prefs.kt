@@ -69,4 +69,23 @@ object Prefs {
     fun setMissedKeys(c: Context, v: Set<String>) {
         sp(c).edit().putStringSet("missed_keys", v.toSet()).apply()
     }
+
+    fun digestOn(c: Context): Boolean = sp(c).getBoolean("digest_on", false)
+    fun setDigestOn(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean("digest_on", v).apply()
+    }
+
+    fun digestMinutes(c: Context): Int = sp(c).getInt("digest_minutes", 450)
+    fun setDigestMinutes(c: Context, v: Int) {
+        sp(c).edit().putInt("digest_minutes", v).apply()
+    }
+
+    fun textScale(c: Context): Float {
+        val v = sp(c).getFloat("text_scale", 1f)
+        return if (v in 0.9f..1.35f) v else 1f
+    }
+
+    fun setTextScale(c: Context, v: Float) {
+        sp(c).edit().putFloat("text_scale", v).apply()
+    }
 }

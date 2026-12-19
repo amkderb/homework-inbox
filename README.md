@@ -22,7 +22,8 @@ Supabase project so Pally can add and tick tasks directly.
 - Per-task reminder: Default (global times), 30m / 1h / 3h before, Evening before, Morning of, Custom (pick any date, hour and minute), or Off. Shown as a small badge on the card.
 - Reminder log in Settings: the last reminders actually sent and any missed (a task whose due time passed while the app was closed), with kind and time, and a Clear button.
 - Repeating tasks (Once / Daily / Weekdays / Weekly / Every 2 weeks / Monthly): ticking one done adds the next copy, from the app, the widget or the notification. Skip to next bumps a repeating task to its next date without marking it done.
-- Bulk select in the Inbox: Select, tick several tasks (or All), then Mark done, To today, To tomorrow, or Delete.
+- Bulk select in the Inbox: Select, tick several tasks (or All), then Mark done, To today, To tomorrow, Next week, or Delete.
+- Long-press a task card for Quick actions; daily summary notification at a time you pick; repeats can pick any weekdays; text size Normal / Large / Extra large.
 - Checklists: add steps to any task in the add/edit sheet, tick them on the card (4 shown plus a count), stored in SQLite, backups and sync.
 - Voice input: Voice input chip in the add sheet speaks into the title (Android speech recognizer; says plainly when the phone has none).
 - Sort by Due, Priority or Subject; search matches titles, notes, subjects and checklist steps. Subject filter, done archive (the search field becomes "Search archive" inside the archive, and an empty open-task search offers a Search archive chip).
@@ -36,6 +37,16 @@ Supabase project so Pally can add and tick tasks directly.
 - Offline-first sync with Supabase (last write wins by updated_at, deletes as tombstones).
 
 ## Version notes
+
+### 1.7
+- Long-press any task card for Quick actions: mark done / not done, edit, duplicate, share, move to today or tomorrow, skip to next (repeating tasks) and delete.
+- Daily summary notification: one notification each morning (time set in Settings, default 07:30) listing what is overdue and due today with the first few titles, plus how many are due tomorrow; tap opens the Today tab. Toggle and time in Settings, Reminders. Does not fire on a free day.
+- Repeat "Pick days": choose any set of weekdays (e.g. Sun, Tue, Thu) for a repeating task; the next copy lands on the next chosen day. Shown on the card as the day names and synced as repeat_mode days:1,3,5.
+- Undo now covers bulk actions too (mark done, move to today/tomorrow/next week, delete, clear archive, overdue reschedule) and a batch undo removes any repeating copies it spawned.
+- Bulk select gained Next week.
+- Text size setting in Settings, Look: Normal, Large, Extra large.
+- Fixed the About line showing 1.4; it now reads the real version 1.7.
+- Gauntlet: typing in the add sheet is verified and retried if it did not land, and a new step long-presses a task to check the Quick actions menu.
 
 ### 1.3
 - App long-press shortcuts: New task (opens the add sheet) and Today.

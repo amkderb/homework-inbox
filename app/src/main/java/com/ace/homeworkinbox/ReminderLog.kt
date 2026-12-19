@@ -64,6 +64,7 @@ object ReminderLog {
         "now" -> "Due now"
         "snooze" -> "Snooze"
         "custom" -> "Custom reminder"
+        "digest" -> "Daily summary"
         "missed" -> "Missed reminder"
         else -> "Reminder"
     }

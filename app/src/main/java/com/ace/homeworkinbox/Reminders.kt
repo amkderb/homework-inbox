@@ -203,6 +203,7 @@ class BootReceiver : BroadcastReceiver() {
                 SubjectStore.ensureLoaded(app)
                 val repo = TaskRepository(app)
                 Reminders.scheduleAll(app, repo.all())
+                DailyDigest.schedule(app)
                 HomeWidget.updateAll(app)
             } catch (e: Exception) {
             } finally {

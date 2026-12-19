@@ -84,17 +84,30 @@ sleep 2
 adb exec-out screencap -p > "$OUT/02-add-sheet.png"
 dump ui-02-add-sheet.xml
 
-# Focus the title field and type a task with a date phrase
+# Focus the title field and type a task with a date phrase (verify it landed, retry if not)
 python3 .github/scripts/tap.py class android.widget.EditText || echo "title field not found"
-sleep 1
-adb shell input text "Maths%sworkbook"
-sleep 0.5
-adb shell input text "%spage%s42"
-sleep 0.5
-adb shell input text "%sdue%stomorrow"
-sleep 1.5
+sleep 2
+typed=0
+for attempt in 1 2 3; do
+  adb shell input text "Maths%sworkbook"
+  sleep 0.5
+  adb shell input text "%spage%s42"
+  sleep 0.5
+  adb shell input text "%sdue%stomorrow"
+  sleep 1.5
+  dump ui-03-typed.xml
+  if grep -q 'Maths workbook page 42 due tomorrow' "$OUT/ui-03-typed.xml"; then typed=1; break; fi
+  echo "TYPE retry $attempt"
+  python3 .github/scripts/tap.py class android.widget.EditText || true
+  sleep 1
+done
+if [ "$typed" != "1" ]; then
+  echo "TYPING FAILED"
+  grep -o 'text="[^"]*"' "$OUT/ui-03-typed.xml" | head -n 40
+  exit 1
+fi
+echo "TYPING OK"
 adb exec-out screencap -p > "$OUT/03-typed.png"
-dump ui-03-typed.xml
 
 # Close the keyboard so the chips under it can be tapped
 adb shell input keyevent 4 || true
@@ -170,6 +183,20 @@ if ! grep -q 'text="All steps done"' "$OUT/ui-04b-step-ticked.xml"; then
   exit 1
 fi
 echo "ALL STEPS DONE MESSAGE OK"
+
+# Long-press the task for the Quick actions menu
+python3 .github/scripts/tap.py longpress text "Maths workbook page 42" || echo "longpress failed"
+sleep 2
+adb exec-out screencap -p > "$OUT/04c-quick-menu.png"
+dump ui-04c-quick-menu.xml
+if ! grep -q 'text="Quick actions"' "$OUT/ui-04c-quick-menu.xml"; then
+  echo "QUICK MENU: menu did not open"
+  grep -o 'text="[^"]*"' "$OUT/ui-04c-quick-menu.xml" | head -n 60
+  exit 1
+fi
+echo "QUICK MENU OK"
+adb shell input keyevent 4
+sleep 1
 
 # Tick it done
 python3 .github/scripts/tap.py text "Mark done" || echo "mark done not found"
