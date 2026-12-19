@@ -182,6 +182,24 @@ fun SettingsScreen(state: AppState, accent: Color) {
                     )
                 )
             }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { Notifications.showTest(state.appContext) }) {
+                    Text("Send test reminder", color = accent, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = {
+                    try {
+                        val i = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        i.putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, state.appContext.packageName)
+                        i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        state.appContext.startActivity(i)
+                    } catch (e: Exception) {
+                    }
+                }) {
+                    Text("Notification settings", color = HWColors.Muted)
+                }
+            }
         }
         Spacer(Modifier.height(12.dp))
 
@@ -234,7 +252,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Card2 {
             Text("About", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text("Homework Inbox 1.0 \u00b7 Kotlin + Compose", color = HWColors.Muted, fontSize = 12.sp)
+            Text("Homework Inbox " + APP_VERSION + " \u00b7 Kotlin + Compose", color = HWColors.Muted, fontSize = 12.sp)
             Text("Syncs with Supabase project wwomsattpwhyddvweutj", color = HWColors.Muted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(24.dp))

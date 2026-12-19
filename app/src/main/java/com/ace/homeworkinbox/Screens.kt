@@ -150,6 +150,7 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     onValueChange = { search = it },
                     singleLine = true,
                     placeholder = { Text("Search tasks", color = HWColors.Muted) },
+                    trailingIcon = { if (search.isNotEmpty()) Text("\u2715", color = HWColors.Muted, fontSize = 14.sp, modifier = Modifier.clickable { search = "" }.padding(8.dp)) },
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp),
@@ -195,7 +196,7 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
         for (sec in sections) {
             item(key = "header-" + sec.label) { SectionHeader(sec.label, sec.color, sec.tasks.size) }
             items(sec.tasks, key = { it.id }) { t ->
-                TaskCard(t, accent, now, onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
+                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
             }
         }
     }
@@ -210,10 +211,15 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
     val overdue = active.filter { it.dueAt != null && it.dueAt < now }.sortedBy { it.dueAt }
     val today = active.filter { it.dueAt != null && it.dueAt >= now && startOfDay(it.dueAt) == todayStart }.sortedBy { it.dueAt }
     val tomorrow = active.filter { it.dueAt != null && startOfDay(it.dueAt) == tomorrowStart }.sortedBy { it.dueAt }
+    val weekEnd = addDays(todayStart, 7)
+    val later = active.filter {
+        it.dueAt != null && it.dueAt >= now && startOfDay(it.dueAt) > tomorrowStart && startOfDay(it.dueAt) <= weekEnd
+    }.sortedBy { it.dueAt }
     val sections = ArrayList<Section>()
     if (overdue.isNotEmpty()) sections.add(Section("Overdue", HWColors.Red, overdue))
     if (today.isNotEmpty()) sections.add(Section("Today", accent, today))
     if (tomorrow.isNotEmpty()) sections.add(Section("Tomorrow", HWColors.Text, tomorrow))
+    if (later.isNotEmpty()) sections.add(Section("Later this week", HWColors.Text, later))
 
     LazyColumn(modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
         item(key = "today-top") {
@@ -249,7 +255,7 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
         for (sec in sections) {
             item(key = "t-header-" + sec.label) { SectionHeader(sec.label, sec.color, sec.tasks.size) }
             items(sec.tasks, key = { "t-" + it.id }) { t ->
-                TaskCard(t, accent, now, onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
+                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) })
             }
         }
     }
@@ -266,9 +272,8 @@ fun WeekStrip(tasks: List<Task>, now: Long, selectedDay: Long?, accent: Color, o
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         val today = startOfDay(now)
         for (d in days) {
@@ -281,7 +286,7 @@ fun WeekStrip(tasks: List<Task>, now: Long, selectedDay: Long?, accent: Color, o
             val isToday = today == d
             Column(
                 modifier = Modifier
-                    .width(52.dp)
+                    .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
                     .background(if (sel) accent.copy(alpha = 0.22f) else HWColors.Surface)
                     .border(
@@ -294,8 +299,8 @@ fun WeekStrip(tasks: List<Task>, now: Long, selectedDay: Long?, accent: Color, o
                     .semantics { contentDescription = "Day " + dayNum },
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Text(dow, color = if (sel || isToday) accent else HWColors.Muted, fontSize = 11.sp)
-                Text(dayNum.toString(), color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text(dow, color = if (sel || isToday) accent else HWColors.Muted, fontSize = 10.sp)
+                Text(dayNum.toString(), color = HWColors.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Box(
                     Modifier
                         .size(5.dp)

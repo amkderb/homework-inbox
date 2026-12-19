@@ -26,6 +26,7 @@ class AppState(context: Context) {
     var syncStatus by mutableStateOf(initialSyncStatus())
     var soundOn by mutableStateOf(Prefs.sound(appContext))
     var searchCode by mutableStateOf(Prefs.syncCode(appContext))
+    var justTicked by mutableStateOf<Set<String>>(emptySet())
     private var undoTask: Task? = null
 
     private fun initialSyncStatus(): String {
@@ -99,6 +100,7 @@ class AppState(context: Context) {
 
     private fun persist(t: Task, msg: String) {
         undoTask = null
+        justTicked = emptySet()
         tasks = tasks.filter { it.id != t.id } + t
         event = UiEvent(msg, false)
         scope.launch {
@@ -113,22 +115,36 @@ class AppState(context: Context) {
     }
 
     fun toggleDone(t: Task) {
-        val updated = t.copy(done = !t.done, updatedAt = System.currentTimeMillis(), dirty = true)
+        val now = System.currentTimeMillis()
         undoTask = t
-        tasks = tasks.map { if (it.id == t.id) updated else it }
-        scope.launch {
-            withContext(Dispatchers.IO) { repo.upsert(updated) }
-            if (updated.done) {
+        if (!t.done) {
+            justTicked = justTicked + t.id
+            val updated = t.copy(done = true, updatedAt = now, dirty = true)
+            scope.launch {
+                withContext(Dispatchers.IO) { repo.upsert(updated) }
                 delay(900)
+                justTicked = justTicked - t.id
                 val list = withContext(Dispatchers.IO) { repo.all() }
                 tasks = list
+                withContext(Dispatchers.IO) {
+                    Reminders.scheduleAll(appContext, list)
+                    HomeWidget.updateAll(appContext)
+                }
+                event = UiEvent("Marked done", true)
             }
-            withContext(Dispatchers.IO) {
-                val all = repo.all()
-                Reminders.scheduleAll(appContext, all)
-                HomeWidget.updateAll(appContext)
+        } else {
+            val updated = t.copy(done = false, updatedAt = now, dirty = true)
+            tasks = tasks.map { if (it.id == t.id) updated else it }
+            scope.launch {
+                withContext(Dispatchers.IO) { repo.upsert(updated) }
+                val list = withContext(Dispatchers.IO) { repo.all() }
+                tasks = list
+                withContext(Dispatchers.IO) {
+                    Reminders.scheduleAll(appContext, list)
+                    HomeWidget.updateAll(appContext)
+                }
+                event = UiEvent("Marked not done", true)
             }
-            event = UiEvent(if (updated.done) "Marked done" else "Marked not done", true)
         }
     }
 
@@ -151,6 +167,7 @@ class AppState(context: Context) {
     fun undoLast() {
         val prev = undoTask ?: return
         undoTask = null
+        justTicked = emptySet()
         persist(prev.copy(updatedAt = System.currentTimeMillis(), dirty = true), "Undone")
     }
 

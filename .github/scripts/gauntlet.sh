@@ -33,7 +33,11 @@ adb exec-out cat /sdcard/ui.xml > "$OUT/ui-02-add-sheet.xml" 2>/dev/null || true
 # Focus the title field and type a task with a date phrase
 python3 .github/scripts/tap.py class android.widget.EditText || echo "title field not found"
 sleep 1
-adb shell input text "Maths%sworkbook%spage%s42%sdue%stomorrow"
+adb shell input text "Maths%sworkbook"
+sleep 0.5
+adb shell input text "%spage%s42"
+sleep 0.5
+adb shell input text "%sdue%stomorrow"
 sleep 1
 adb exec-out screencap -p > "$OUT/03-typed.png"
 

@@ -20,7 +20,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -118,7 +120,17 @@ fun HomeworkApp(state: AppState, initialShared: String?, onSharedConsumed: () ->
     HomeworkTheme(accent) {
         Scaffold(
             containerColor = HWColors.Bg,
-            snackbarHost = { SnackbarHost(snack) },
+            snackbarHost = {
+                SnackbarHost(snack) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = HWColors.Card,
+                        contentColor = HWColors.Text,
+                        actionColor = accent,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                }
+            },
             bottomBar = {
                 BottomBar(tab, accent) { tab = it }
             },

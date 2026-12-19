@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -45,15 +48,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
-fun TaskCard(t: Task, accent: Color, now: Long, onClick: () -> Unit, onToggle: () -> Unit) {
-    val overdue = t.dueAt != null && !t.done && t.dueAt < now
-    val tick = remember { Animatable(if (t.done) 1f else 0f) }
-    LaunchedEffect(t.done) {
+fun TaskCard(t: Task, accent: Color, now: Long, ticked: Boolean = false, onClick: () -> Unit, onToggle: () -> Unit) {
+    val overdue = t.dueAt != null && !showDone && t.dueAt < now
+    val tick = remember { Animatable(if (showDone) 1f else 0f) }
+    LaunchedEffect(showDone) {
         tick.animateTo(
-            if (t.done) 1f else 0f,
+            if (showDone) 1f else 0f,
             spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessLow)
         )
     }
+    var showPhoto by remember { mutableStateOf(false) }
     var thumb by remember(t.photo) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(t.photo) {
         val p = t.photo
@@ -75,13 +79,13 @@ fun TaskCard(t: Task, accent: Color, now: Long, onClick: () -> Unit, onToggle: (
                 .size(36.dp)
                 .clip(CircleShape)
                 .clickable { onToggle() }
-                .semantics { contentDescription = if (t.done) "Mark not done" else "Mark done" },
+                .semantics { contentDescription = if (showDone) "Mark not done" else "Mark done" },
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.size(24.dp)) {
                 val sw = 2.dp.toPx()
                 val r = size.minDimension / 2f - sw / 2f
-                if (t.done) {
+                if (showDone) {
                     drawCircle(color = accent, radius = size.minDimension / 2f)
                 } else {
                     drawCircle(color = HWColors.Muted, radius = r, style = Stroke(width = sw))
@@ -99,12 +103,12 @@ fun TaskCard(t: Task, accent: Color, now: Long, onClick: () -> Unit, onToggle: (
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = t.title,
-                color = if (t.done) HWColors.Muted else HWColors.Text,
+                color = if (showDone) HWColors.Muted else HWColors.Text,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                textDecoration = if (t.done) TextDecoration.LineThrough else TextDecoration.None
+                textDecoration = if (showDone) TextDecoration.LineThrough else TextDecoration.None
             )
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +158,36 @@ fun TaskCard(t: Task, accent: Color, now: Long, onClick: () -> Unit, onToggle: (
                 modifier = Modifier
                     .size(46.dp)
                     .clip(RoundedCornerShape(8.dp))
+                    .clickable { showPhoto = true }
             )
+        }
+    }
+    if (showPhoto) {
+        Dialog(onDismissRequest = { showPhoto = false }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xE6000000))
+                    .clickable { showPhoto = false },
+                contentAlignment = Alignment.Center
+            ) {
+                var big by remember { mutableStateOf<ImageBitmap?>(null) }
+                LaunchedEffect(t.photo) {
+                    val p = t.photo
+                    if (p != null) big = withContext(Dispatchers.IO) { loadThumb(p, 1400) }
+                }
+                val b2 = big
+                if (b2 != null) {
+                    Image(
+                        bitmap = b2,
+                        contentDescription = "Full photo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp)
+                    )
+                }
+            }
         }
     }
 }

@@ -156,4 +156,27 @@ object Notifications {
         } catch (e: SecurityException) {
         }
     }
+
+    fun showTest(context: Context) {
+        ensureChannels(context)
+        if (Build.VERSION.SDK_INT >= 33) {
+            val ok = ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (!ok) return
+        }
+        val channel = if (Prefs.sound(context)) CHANNEL_ON else CHANNEL_SILENT
+        val open = Intent(context, MainActivity::class.java)
+        open.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val pi = PendingIntent.getActivity(context, 777, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_stat_homework)
+            .setContentTitle("Homework Inbox test reminder")
+            .setContentText("Reminders are working")
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        try {
+            NotificationManagerCompat.from(context).notify(777, n)
+        } catch (e: SecurityException) {
+        }
+    }
 }

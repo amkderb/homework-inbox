@@ -93,6 +93,13 @@ fun withTime(dayStart: Long, previous: Long?): Long {
     return setTimeOfDay(dayStart, 23, 59)
 }
 
+fun shiftMinutes(millis: Long, mins: Int): Long {
+    val c = Calendar.getInstance()
+    c.timeInMillis = millis
+    c.add(Calendar.MINUTE, mins)
+    return c.timeInMillis
+}
+
 fun hexOf(argb: Int): String = String.format("#%06X", 0xFFFFFF and argb)
 
 fun parseHex(text: String): Int? {

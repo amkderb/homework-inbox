@@ -12,7 +12,7 @@ import java.time.OffsetDateTime
 
 object Supabase {
     const val URL_BASE = "https://wwomsattpwhyddvweutj.supabase.co"
-    const val KEY = "sb_publishable_MyAImVTKcCJxN6d0EsT3w3g_A9vxtc-V"
+    const val KEY = "sb_publishable_MyAImVTkCJxN6d0EsT3w3g_A9vxtc-V"
     const val TABLE = "homework_tasks"
 }
 

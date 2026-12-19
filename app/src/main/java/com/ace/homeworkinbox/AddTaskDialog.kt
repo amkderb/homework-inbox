@@ -90,6 +90,7 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
     var showCalendar by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var camPath by remember { mutableStateOf<String?>(null) }
+    var subjectTouched by remember { mutableStateOf(existing != null) }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
@@ -193,7 +194,10 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                 ) {
                     OutlinedTextField(
                         value = title,
-                        onValueChange = { title = it },
+                        onValueChange = {
+                            title = it
+                            if (!subjectTouched) subject = guessSubject(it)
+                        },
                         label = { Text("Task title") },
                         modifier = Modifier
                             .fillMaxWidth()
@@ -218,7 +222,10 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                     .clip(RoundedCornerShape(20.dp))
                                     .background(if (sel) s.color.copy(alpha = 0.25f) else HWColors.Chip)
                                     .border(1.dp, if (sel) s.color else HWColors.Border, RoundedCornerShape(20.dp))
-                                    .clickable { subject = s.name }
+                                    .clickable {
+                                        subject = s.name
+                                        subjectTouched = true
+                                    }
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -257,6 +264,20 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                     )
                     val dAt = dueAt
                     if (dAt != null) {
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Time", color = HWColors.Muted, fontSize = 12.sp)
+                            Spacer(Modifier.width(8.dp))
+                            StepBtn("\u2212", { dueAt = shiftMinutes(dAt, -15) }, accent)
+                            Text(
+                                if (isAllDay(dAt)) "All day" else timeLabel(dAt),
+                                color = HWColors.Text,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            )
+                            StepBtn("+", { dueAt = shiftMinutes(dAt, 15) }, accent)
+                        }
                         Spacer(Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
