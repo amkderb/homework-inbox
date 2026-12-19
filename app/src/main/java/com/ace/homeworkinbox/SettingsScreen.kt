@@ -114,7 +114,11 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Card2 {
             Text("Sync", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
-            Text(state.syncStatus, color = HWColors.Muted, fontSize = 12.sp)
+            Text(
+                state.syncStatus,
+                color = if (state.syncOk == false) HWColors.Red else HWColors.Muted,
+                fontSize = 12.sp
+            )
             Spacer(Modifier.height(10.dp))
             OutlinedTextField(
                 value = code,
@@ -244,6 +248,45 @@ fun SettingsScreen(state: AppState, accent: Color) {
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Apply", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Card2 {
+            Text("Data", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Text("Send the open task list to anyone (WhatsApp, notes, mail)", color = HWColors.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    val now = System.currentTimeMillis()
+                    val list = state.tasks.filter { !it.deleted && !it.done }.sortedWith(
+                        compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt ?: Long.MAX_VALUE }.thenByDescending { it.priority }
+                    )
+                    val sb = StringBuilder()
+                    sb.append("Homework Inbox - ").append(list.size).append(" open").append("\n")
+                    for (t in list) {
+                        sb.append("\u2022 ").append(t.title).append(" (").append(t.subject).append(") - ").append(dueText(t.dueAt, now)).append("\n")
+                    }
+                    try {
+                        val i = android.content.Intent(android.content.Intent.ACTION_SEND)
+                        i.type = "text/plain"
+                        i.putExtra(android.content.Intent.EXTRA_SUBJECT, "Homework Inbox")
+                        i.putExtra(android.content.Intent.EXTRA_TEXT, sb.toString())
+                        val chooser = android.content.Intent.createChooser(i, "Share tasks")
+                        chooser.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                        state.appContext.startActivity(chooser)
+                    } catch (e: Exception) {
+                    }
+                }) {
+                    Text("Share open tasks", color = accent, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = {
+                    state.syncNow(false)
+                }, enabled = !state.syncing) {
+                    Text("Back up to Supabase", color = HWColors.Muted)
                 }
             }
         }

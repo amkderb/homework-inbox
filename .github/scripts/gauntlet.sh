@@ -6,6 +6,12 @@ APK=$(ls apk/*.apk 2>/dev/null | head -n 1)
 if [ -z "$APK" ]; then echo "NO APK FOUND"; exit 1; fi
 echo "APK: $APK"
 
+dump() {
+  adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/ui.xml > "$OUT/$1" 2>/dev/null || true
+}
+
 adb wait-for-device
 sleep 8
 adb shell settings put global window_animation_scale 0 || true
@@ -18,17 +24,15 @@ adb install -r "$APK" || { echo "INSTALL FAILED"; exit 1; }
 adb shell pm grant com.ace.homeworkinbox android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
 adb logcat -c
 adb shell am start -W -n com.ace.homeworkinbox/.MainActivity
-sleep 6
+sleep 8
 adb exec-out screencap -p > "$OUT/01-home.png"
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-adb exec-out cat /sdcard/ui.xml > "$OUT/ui-01-home.xml" 2>/dev/null || true
+dump ui-01-home.xml
 
 # Open the add sheet
 python3 .github/scripts/tap.py text "Add task" || echo "add button not found"
 sleep 2
 adb exec-out screencap -p > "$OUT/02-add-sheet.png"
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-adb exec-out cat /sdcard/ui.xml > "$OUT/ui-02-add-sheet.xml" 2>/dev/null || true
+dump ui-02-add-sheet.xml
 
 # Focus the title field and type a task with a date phrase
 python3 .github/scripts/tap.py class android.widget.EditText || echo "title field not found"
@@ -38,15 +42,27 @@ sleep 0.5
 adb shell input text "%spage%s42"
 sleep 0.5
 adb shell input text "%sdue%stomorrow"
-sleep 1
+sleep 1.5
 adb exec-out screencap -p > "$OUT/03-typed.png"
+dump ui-03-typed.xml
 
 # Save
 python3 .github/scripts/tap.py text "Save task" || echo "save button not found"
 sleep 2
 adb exec-out screencap -p > "$OUT/04-added.png"
-adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-adb exec-out cat /sdcard/ui.xml > "$OUT/ui-04-added.xml" 2>/dev/null || true
+dump ui-04-added.xml
+
+# The typed date phrase must have been detected and stripped from the title
+if ! grep -q 'text="Maths workbook page 42"' "$OUT/ui-04-added.xml"; then
+  echo "LIVE DATE: cleaned title not found"
+  grep -o 'text="[^"]*"' "$OUT/ui-04-added.xml" | head -n 60
+  exit 1
+fi
+if grep -qi 'text="[^"]*due tomorrow[^"]*"' "$OUT/ui-04-added.xml"; then
+  echo "LIVE DATE: date phrase still in the title"
+  exit 1
+fi
+echo "LIVE DATE OK"
 
 # Tick it done
 python3 .github/scripts/tap.py text "Mark done" || echo "mark done not found"
@@ -54,17 +70,43 @@ sleep 0.4
 adb exec-out screencap -p > "$OUT/05-ticked.png"
 sleep 2
 adb exec-out screencap -p > "$OUT/06-after-tick.png"
+dump ui-06-after-tick.xml
 
 # Look around: Settings tab, Today tab, back to Inbox
 python3 .github/scripts/tap.py text "Settings tab" || echo "settings tab not found"
 sleep 2
 adb exec-out screencap -p > "$OUT/07-settings.png"
+dump ui-07-settings.xml
+python3 .github/scripts/tap.py text "Sync now" || echo "sync now not found"
+sleep 5
+adb exec-out screencap -p > "$OUT/10-settings-synced.png"
+dump ui-10-settings-synced.xml
+
+if grep -q "401" "$OUT/ui-10-settings-synced.xml"; then
+  echo "SYNC 401 FOUND"
+  grep -o 'text="[^"]*"' "$OUT/ui-10-settings-synced.xml" | head -n 40
+  exit 1
+fi
+if grep -q "Sync failed" "$OUT/ui-10-settings-synced.xml"; then
+  echo "SYNC FAILED"
+  grep -o 'text="[^"]*"' "$OUT/ui-10-settings-synced.xml" | head -n 40
+  exit 1
+fi
+if ! grep -q 'text="Synced:' "$OUT/ui-10-settings-synced.xml"; then
+  echo "SYNC STATUS MISSING"
+  grep -o 'text="[^"]*"' "$OUT/ui-10-settings-synced.xml" | head -n 40
+  exit 1
+fi
+echo "SYNC OK: $(grep -o 'text="Synced:[^"]*"' "$OUT/ui-10-settings-synced.xml" | head -n 1)"
+
 python3 .github/scripts/tap.py text "Today tab" || echo "today tab not found"
 sleep 2
 adb exec-out screencap -p > "$OUT/08-today.png"
+dump ui-08-today.xml
 python3 .github/scripts/tap.py text "Inbox tab" || echo "inbox tab not found"
 sleep 2
 adb exec-out screencap -p > "$OUT/09-inbox-again.png"
+dump ui-09-inbox-again.xml
 
 adb logcat -d > "$OUT/logcat.txt"
 if grep -E "FATAL EXCEPTION|AndroidRuntime: FATAL" "$OUT/logcat.txt" >/dev/null; then

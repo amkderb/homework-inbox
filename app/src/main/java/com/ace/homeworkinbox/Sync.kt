@@ -92,18 +92,18 @@ class SyncEngine(context: Context) {
                 out.add(
                     Task(
                         id = o.optString("id", ""),
-                        title = o.optString("title", ""),
-                        subject = o.optString("subject", "Other"),
-                        dueAt = parseIso(o.optString("due_at", "")),
-                        note = o.optString("note", ""),
+                        title = if (o.isNull("title")) "" else o.optString("title", ""),
+                        subject = if (o.isNull("subject")) "Other" else o.optString("subject", "Other"),
+                        dueAt = if (o.isNull("due_at")) null else parseIso(o.optString("due_at", "")),
+                        note = if (o.isNull("note")) "" else o.optString("note", ""),
                         done = o.optBoolean("done", false),
                         priority = o.optInt("priority", 1),
-                        updatedAt = parseIso(o.optString("updated_at", "")) ?: 0L,
+                        updatedAt = if (o.isNull("updated_at")) 0L else (parseIso(o.optString("updated_at", "")) ?: 0L),
                         deleted = o.optBoolean("deleted", false),
                         source = if (o.isNull("source")) null else o.optString("source", ""),
                         photo = null,
                         dirty = false,
-                        syncKey = o.optString("sync_key", code)
+                        syncKey = if (o.isNull("sync_key")) code else o.optString("sync_key", code).ifBlank { code }
                     )
                 )
             }

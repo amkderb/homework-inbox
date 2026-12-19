@@ -28,8 +28,14 @@ object DateParser {
     private const val TIME_TOKEN =
         "(?:\\s*(?:at|@)\\s*\\d{1,2}(?::\\d{2})?(?:\\s*(?:am|pm))?|\\s+\\d{1,2}:\\d{2}(?:\\s*(?:am|pm))?|\\s+\\d{1,2}\\s*(?:am|pm))"
 
+    private const val WEEKDAY_WORDS =
+        "monday|mon|tuesday|tues|tue|wednesday|wed|thursday|thurs|thur|thu|friday|fri|saturday|sat|sunday|sun"
+
     private val dueRegex = Regex("\\b(?:due|by)\\s+($DATE_TOKEN)($TIME_TOKEN)?", setOf(RegexOption.IGNORE_CASE))
-    private val bareRegex = Regex("\\b(today|tomorrow|tonight)\\b", setOf(RegexOption.IGNORE_CASE))
+    private val bareRegex = Regex("\\b(today|tomorrow|tonight)\\b(?!['\\u2019]s)($TIME_TOKEN)?", setOf(RegexOption.IGNORE_CASE))
+    private val weekRegex = Regex("\\b(next week|this weekend|weekend)($TIME_TOKEN)?", setOf(RegexOption.IGNORE_CASE))
+    private val inDaysRegex = Regex("\\bin\\s+(\\d{1,3})\\s+days?\\b", setOf(RegexOption.IGNORE_CASE))
+    private val weekdayRegex = Regex("\\b(?:(on|next|this)\\s+)?($WEEKDAY_WORDS)($TIME_TOKEN)?\\b", setOf(RegexOption.IGNORE_CASE))
 
     fun parse(raw: String, now: Long = System.currentTimeMillis()): Parsed {
         val text = raw.trim()
@@ -43,9 +49,42 @@ object DateParser {
         }
         val b = bareRegex.find(text)
         if (b != null) {
-            val due = parseDate(b.groupValues[1], "", now)
+            val due = parseDate(b.groupValues[1], b.groupValues[2], now)
             if (due != null) {
                 return Parsed(clean(text.removeRange(b.range)), due)
+            }
+        }
+        val w = weekRegex.find(text)
+        if (w != null) {
+            val key = w.groupValues[1].lowercase(Locale.US)
+            val todayStart = startOfDay(now)
+            val day = if (key == "next week") {
+                addDays(todayStart, 7)
+            } else {
+                val cur = Calendar.getInstance().apply { timeInMillis = todayStart }.get(Calendar.DAY_OF_WEEK)
+                val diff = (Calendar.SATURDAY - cur + 7) % 7
+                addDays(todayStart, diff)
+            }
+            val tt = parseTime(w.groupValues[2])
+            val due = if (tt != null) setTimeOfDay(day, tt.first, tt.second) else setTimeOfDay(day, 23, 59)
+            return Parsed(clean(text.removeRange(w.range)), due)
+        }
+        val d = inDaysRegex.find(text)
+        if (d != null) {
+            val n = d.groupValues[1].toIntOrNull()
+            if (n != null && n in 0..366) {
+                val due = setTimeOfDay(addDays(startOfDay(now), n), 23, 59)
+                return Parsed(clean(text.removeRange(d.range)), due)
+            }
+        }
+        val wd = weekdayRegex.find(text)
+        if (wd != null) {
+            val prefix = wd.groupValues[1].lowercase(Locale.US)
+            val weekday = wd.groupValues[2].lowercase(Locale.US)
+            val dateRaw = (if (prefix == "next" || prefix == "this") prefix + " " + weekday else weekday)
+            val due = parseDate(dateRaw, wd.groupValues[3], now)
+            if (due != null) {
+                return Parsed(clean(text.removeRange(wd.range)), due)
             }
         }
         return Parsed(text, null)

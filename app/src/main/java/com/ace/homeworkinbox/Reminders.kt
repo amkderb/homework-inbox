@@ -18,6 +18,8 @@ import java.util.Calendar
 
 object Reminders {
     const val ACTION_REMIND = "com.ace.homeworkinbox.ACTION_REMIND"
+    const val ACTION_DONE = "com.ace.homeworkinbox.ACTION_DONE"
+    const val ACTION_SNOOZE = "com.ace.homeworkinbox.ACTION_SNOOZE"
 
     fun scheduleAll(context: Context, tasks: List<Task>) {
         val app = context.applicationContext
@@ -28,9 +30,13 @@ object Reminders {
         for (t in tasks) {
             cancel(app, am, t.id, "eve", 0)
             cancel(app, am, t.id, "due", 1)
+            cancel(app, am, t.id, "soon", 2)
+            cancel(app, am, t.id, "now", 3)
+            cancel(app, am, t.id, "snooze", 4)
             if (t.deleted || t.done || t.dueAt == null) continue
+            val due = t.dueAt
             val cal = Calendar.getInstance()
-            cal.timeInMillis = t.dueAt
+            cal.timeInMillis = due
             val y = cal.get(Calendar.YEAR)
             val mo = cal.get(Calendar.MONTH)
             val d = cal.get(Calendar.DAY_OF_MONTH)
@@ -46,19 +52,51 @@ object Reminders {
             mornCal.set(Calendar.MILLISECOND, 0)
             val mornAt = mornCal.timeInMillis
 
-            if (eveAt > now + 5000) setAlarm(app, am, eveAt, pending(app, t.id, "eve", 0, t.title, t.subject))
-            if (mornAt > now + 5000) setAlarm(app, am, mornAt, pending(app, t.id, "due", 1, t.title, t.subject))
+            var scheduled = 0
+            if (eveAt > now + 5000) {
+                setAlarm(app, am, eveAt, pending(app, t.id, "eve", 0))
+                scheduled++
+            }
+            if (mornAt > now + 5000) {
+                setAlarm(app, am, mornAt, pending(app, t.id, "due", 1))
+                scheduled++
+            }
+            if (!isAllDay(due)) {
+                val soonAt = due - 3600000L
+                val nearOther = Math.abs(soonAt - eveAt) < 1200000L || Math.abs(soonAt - mornAt) < 1200000L
+                if (soonAt > now + 5000 && !nearOther) {
+                    setAlarm(app, am, soonAt, pending(app, t.id, "soon", 2))
+                    scheduled++
+                }
+            }
+            if (scheduled == 0 && due > now + 5000) {
+                setAlarm(app, am, due, pending(app, t.id, "now", 3))
+            }
         }
     }
 
-    private fun pending(context: Context, taskId: String, kind: String, req: Int, title: String, subject: String): PendingIntent {
+    fun snooze(context: Context, t: Task, minutes: Int) {
+        val app = context.applicationContext
+        val am = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        cancel(app, am, t.id, "snooze", 4)
+        setAlarm(app, am, System.currentTimeMillis() + minutes * 60000L, pending(app, t.id, "snooze", 4))
+    }
+
+    private fun pending(context: Context, taskId: String, kind: String, req: Int): PendingIntent {
         val i = Intent(context, ReminderReceiver::class.java)
         i.action = ACTION_REMIND
         i.data = Uri.parse("hw://task/" + taskId + "/" + kind)
         i.putExtra("task_id", taskId)
         i.putExtra("kind", kind)
-        i.putExtra("title", title)
-        i.putExtra("subject", subject)
+        return PendingIntent.getBroadcast(context, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    fun actionPending(context: Context, taskId: String, kind: String, action: String, req: Int): PendingIntent {
+        val i = Intent(context, ReminderReceiver::class.java)
+        i.action = action
+        i.data = Uri.parse("hw://task/" + taskId + "/" + kind + "/" + req)
+        i.putExtra("task_id", taskId)
+        i.putExtra("kind", kind)
         return PendingIntent.getBroadcast(context, req, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     }
 
@@ -93,6 +131,21 @@ class ReminderReceiver : BroadcastReceiver() {
         val app = context.applicationContext
         val repo = TaskRepository(app)
         val t = repo.findById(taskId) ?: return
+        val act = intent.action
+        if (act == Reminders.ACTION_DONE) {
+            if (!t.deleted) {
+                repo.upsert(t.copy(done = true, updatedAt = System.currentTimeMillis(), dirty = true))
+            }
+            Notifications.cancel(app, t.id)
+            Reminders.scheduleAll(app, repo.all())
+            HomeWidget.updateAll(app)
+            return
+        }
+        if (act == Reminders.ACTION_SNOOZE) {
+            if (!t.deleted && !t.done) Reminders.snooze(app, t, 60)
+            Notifications.cancel(app, t.id)
+            return
+        }
         if (t.deleted || t.done) return
         Notifications.showTask(app, t, kind)
     }
@@ -123,11 +176,18 @@ object Notifications {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         val on = NotificationChannel(CHANNEL_ON, "Task reminders", NotificationManager.IMPORTANCE_HIGH)
-        on.description = "Evening-before and morning-of homework reminders"
+        on.description = "Evening-before, morning-of and due-soon homework reminders"
         val off = NotificationChannel(CHANNEL_SILENT, "Task reminders (silent)", NotificationManager.IMPORTANCE_LOW)
         off.description = "Silent homework reminders"
         nm.createNotificationChannel(on)
         nm.createNotificationChannel(off)
+    }
+
+    fun cancel(context: Context, taskId: String) {
+        try {
+            NotificationManagerCompat.from(context).cancel(taskId.hashCode())
+        } catch (e: Exception) {
+        }
     }
 
     fun showTask(context: Context, t: Task, kind: String) {
@@ -137,19 +197,32 @@ object Notifications {
             if (!ok) return
         }
         val channel = if (Prefs.sound(context)) CHANNEL_ON else CHANNEL_SILENT
-        val title = if (kind == "eve") "Due tomorrow: " + t.title else "Due today: " + t.title
+        val title = when (kind) {
+            "eve" -> "Due tomorrow: " + t.title
+            "due" -> "Due today: " + t.title
+            "soon" -> "Due in 1 hour: " + t.title
+            "snooze" -> "Still due: " + t.title
+            "now" -> "Due now: " + t.title
+            else -> "Due: " + t.title
+        }
         val time = timeLabel(t.dueAt ?: System.currentTimeMillis())
         val sub = if (time.isEmpty()) "Subject: " + t.subject else t.subject + " \u00b7 " + time
+        val body = if (t.note.isNotBlank()) sub + "\n" + t.note else sub
         val open = Intent(context, MainActivity::class.java)
         open.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
         val pi = PendingIntent.getActivity(context, t.id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val donePi = Reminders.actionPending(context, t.id, kind, Reminders.ACTION_DONE, 1001)
+        val snoozePi = Reminders.actionPending(context, t.id, kind, Reminders.ACTION_SNOOZE, 1002)
         val n = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_homework)
             .setContentTitle(title)
             .setContentText(sub)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setPriority(if (Prefs.sound(context)) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
             .setAutoCancel(true)
             .setContentIntent(pi)
+            .addAction(0, "Mark done", donePi)
+            .addAction(0, "Snooze 1h", snoozePi)
             .build()
         try {
             NotificationManagerCompat.from(context).notify(t.id.hashCode(), n)

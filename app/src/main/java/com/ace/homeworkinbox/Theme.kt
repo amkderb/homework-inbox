@@ -41,4 +41,4 @@ fun HomeworkTheme(accent: Color, content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, typography = Typography(), content = content)
 }
 
-const val APP_VERSION = "1.1"
+const val APP_VERSION = "1.2"

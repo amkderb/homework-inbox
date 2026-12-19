@@ -24,6 +24,8 @@ class AppState(context: Context) {
     var accent by mutableStateOf(Prefs.accent(appContext))
     var event by mutableStateOf<UiEvent?>(null)
     var syncStatus by mutableStateOf(initialSyncStatus())
+    var syncOk by mutableStateOf<Boolean?>(null)
+    var syncLine by mutableStateOf(if (Prefs.lastSync(appContext) > 0) "Synced " + formatClock(Prefs.lastSync(appContext)) else "")
     var soundOn by mutableStateOf(Prefs.sound(appContext))
     var searchCode by mutableStateOf(Prefs.syncCode(appContext))
     var justTicked by mutableStateOf<Set<String>>(emptySet())
@@ -57,10 +59,14 @@ class AppState(context: Context) {
             try {
                 val msg = withContext(Dispatchers.IO) { SyncEngine(appContext).sync() }
                 syncStatus = msg + " \u00b7 " + formatDateTime(Prefs.lastSync(appContext))
+                syncOk = true
+                syncLine = "Synced " + formatClock(Prefs.lastSync(appContext))
                 if (!silent) event = UiEvent(msg, false)
             } catch (e: Exception) {
                 val msg = "Sync failed: " + (e.message ?: "network error")
                 syncStatus = msg
+                syncOk = false
+                syncLine = msg.replace("Sync failed: ", "Sync error: ").take(64)
                 if (!silent) event = UiEvent(msg, false)
             } finally {
                 syncing = false

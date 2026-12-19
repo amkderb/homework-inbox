@@ -57,6 +57,9 @@ fun dueText(dueAt: Long?, now: Long): String {
 fun dateLong(millis: Long): String =
     SimpleDateFormat("d MMMM", Locale.getDefault()).format(Date(millis))
 
+fun formatClock(millis: Long): String =
+    SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(millis))
+
 fun formatDateTime(millis: Long): String =
     SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(millis))
 

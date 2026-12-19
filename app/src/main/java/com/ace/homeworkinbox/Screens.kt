@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.text.SimpleDateFormat
@@ -124,7 +125,18 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Serif
                         )
-                        Text("Every task, one place", color = HWColors.Muted, fontSize = 12.sp)
+                        val sub = when {
+                            state.syncing -> "Syncing\u2026"
+                            state.syncLine.isNotEmpty() -> state.syncLine
+                            else -> "Every task, one place"
+                        }
+                        Text(
+                            sub,
+                            color = if (state.syncOk == false) HWColors.Red else HWColors.Muted,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     if (state.syncing) {
                         Text("Syncing\u2026", color = accent, fontSize = 12.sp)
@@ -239,6 +251,39 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     StatPill(today.size.toString() + " today", accent)
                     Spacer(Modifier.width(8.dp))
                     StatPill(tomorrow.size.toString() + " tomorrow", HWColors.Muted)
+                }
+                val weekItems = state.tasks.filter {
+                    !it.deleted && it.dueAt != null &&
+                        startOfDay(it.dueAt) >= todayStart && startOfDay(it.dueAt) <= weekEnd
+                }
+                val doneWeek = weekItems.count { it.done }
+                if (weekItems.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("This week", color = HWColors.Muted, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text(
+                            doneWeek.toString() + " of " + weekItems.size + " done",
+                            color = HWColors.Text,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(7.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(HWColors.Chip)
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(doneWeek.toFloat() / weekItems.size.toFloat())
+                                .height(7.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(accent)
+                        )
+                    }
                 }
             }
         }

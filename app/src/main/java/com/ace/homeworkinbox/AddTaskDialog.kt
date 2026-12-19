@@ -91,6 +91,17 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
     var error by remember { mutableStateOf<String?>(null) }
     var camPath by remember { mutableStateOf<String?>(null) }
     var subjectTouched by remember { mutableStateOf(existing != null) }
+    var dueTouched by remember { mutableStateOf(existing != null || parsedPrefill?.dueAt != null) }
+    val liveDue = remember(title, dueTouched) {
+        if (!dueTouched && title.isNotBlank()) DateParser.parse(title).dueAt else null
+    }
+    LaunchedEffect(title, dueTouched) {
+        if (!dueTouched) {
+            val p = DateParser.parse(title)
+            if (existing == null) dueAt = p.dueAt
+            else if (p.dueAt != null) dueAt = p.dueAt
+        }
+    }
 
     val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
@@ -161,7 +172,11 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                 error = "Give the task a title"
                             } else {
                                 if (existing == null) {
-                                    state.addTask(title, subject, dueAt, note, priority, photo)
+                                    val p = if (!dueTouched) DateParser.parse(title) else null
+                                    val clean = p?.title?.trim().orEmpty()
+                                    val finalTitle = if (clean.isNotEmpty()) clean else title.trim()
+                                    val finalDue = if (!dueTouched) p?.dueAt else dueAt
+                                    state.addTask(finalTitle, subject, finalDue, note, priority, photo)
                                 } else {
                                     state.updateTask(
                                         existing.copy(
@@ -249,26 +264,34 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                     ) {
                         val todayStart = startOfDay(System.currentTimeMillis())
                         val curDue = dueAt
-                        QuickChip("Today", curDue != null && startOfDay(curDue) == todayStart, accent) { dueAt = withTime(todayStart, dueAt) }
-                        QuickChip("Tomorrow", curDue != null && startOfDay(curDue) == addDays(todayStart, 1), accent) { dueAt = withTime(addDays(todayStart, 1), dueAt) }
-                        QuickChip("Next week", false, accent) { dueAt = withTime(addDays(todayStart, 7), dueAt) }
+                        QuickChip("Today", curDue != null && startOfDay(curDue) == todayStart, accent) { dueTouched = true; dueAt = withTime(todayStart, dueAt) }
+                        QuickChip("Tomorrow", curDue != null && startOfDay(curDue) == addDays(todayStart, 1), accent) { dueTouched = true; dueAt = withTime(addDays(todayStart, 1), dueAt) }
+                        QuickChip("Next week", curDue != null && startOfDay(curDue) == addDays(todayStart, 7), accent) { dueTouched = true; dueAt = withTime(addDays(todayStart, 7), dueAt) }
                         QuickChip("Pick date", showCalendar, accent) { showCalendar = true }
-                        QuickChip("No date", dueAt == null, accent) { dueAt = null }
+                        QuickChip("No date", dueAt == null, accent) { dueTouched = true; dueAt = null }
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         if (dueAt == null) "No due date" else "Due " + dueText(dueAt, System.currentTimeMillis()),
                         color = accent,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.semantics { contentDescription = "Due summary" }
                     )
+                    if (liveDue != null && existing == null) {
+                        Text(
+                            "Taken from your text, removed from the title on save",
+                            color = HWColors.Muted,
+                            fontSize = 11.sp
+                        )
+                    }
                     val dAt = dueAt
                     if (dAt != null) {
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text("Time", color = HWColors.Muted, fontSize = 12.sp)
                             Spacer(Modifier.width(8.dp))
-                            StepBtn("\u2212", { dueAt = shiftMinutes(dAt, -15) }, accent)
+                            StepBtn("\u2212", { dueTouched = true; dueAt = shiftMinutes(dAt, -15) }, accent)
                             Text(
                                 if (isAllDay(dAt)) "All day" else timeLabel(dAt),
                                 color = HWColors.Text,
@@ -276,17 +299,17 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.padding(horizontal = 10.dp)
                             )
-                            StepBtn("+", { dueAt = shiftMinutes(dAt, 15) }, accent)
+                            StepBtn("+", { dueTouched = true; dueAt = shiftMinutes(dAt, 15) }, accent)
                         }
                         Spacer(Modifier.height(6.dp))
                         Row(
                             modifier = Modifier.horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            QuickChip("All day", isAllDay(dAt), accent) { dueAt = setTimeOfDay(dAt, 23, 59) }
-                            QuickChip("8:00", isAt(dAt, 8, 0), accent) { dueAt = setTimeOfDay(dAt, 8, 0) }
-                            QuickChip("15:00", isAt(dAt, 15, 0), accent) { dueAt = setTimeOfDay(dAt, 15, 0) }
-                            QuickChip("20:00", isAt(dAt, 20, 0), accent) { dueAt = setTimeOfDay(dAt, 20, 0) }
+                            QuickChip("All day", isAllDay(dAt), accent) { dueTouched = true; dueAt = setTimeOfDay(dAt, 23, 59) }
+                            QuickChip("8:00", isAt(dAt, 8, 0), accent) { dueTouched = true; dueAt = setTimeOfDay(dAt, 8, 0) }
+                            QuickChip("15:00", isAt(dAt, 15, 0), accent) { dueTouched = true; dueAt = setTimeOfDay(dAt, 15, 0) }
+                            QuickChip("20:00", isAt(dAt, 20, 0), accent) { dueTouched = true; dueAt = setTimeOfDay(dAt, 20, 0) }
                         }
                     }
                     Spacer(Modifier.height(12.dp))
@@ -356,6 +379,7 @@ fun AddTaskDialog(state: AppState, accent: Color, task: Task?, prefill: String?,
             initial = dueAt ?: System.currentTimeMillis(),
             onDismiss = { showCalendar = false },
             onPick = { picked ->
+                dueTouched = true
                 dueAt = setTimeOfDay(picked, 23, 59)
                 showCalendar = false
             }

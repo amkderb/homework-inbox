@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 
 class HomeworkWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -28,6 +29,8 @@ class HomeworkWidgetProvider : AppWidgetProvider() {
                         val t = repo.findById(taskId)
                         if (t != null) {
                             repo.upsert(t.copy(done = true, updatedAt = System.currentTimeMillis(), dirty = true))
+                            Notifications.cancel(app, t.id)
+                            Reminders.scheduleAll(app, repo.all())
                         }
                         HomeWidget.updateAll(app)
                         if (appId >= 0) {
@@ -87,6 +90,7 @@ object HomeWidget {
                 val t = tasks[i]
                 rv.setViewVisibility(rowIds[i], View.VISIBLE)
                 rv.setTextViewText(glyphIds[i], "\u25cb")
+                rv.setTextColor(glyphIds[i], subjectColor(t.subject).toArgb())
                 rv.setTextViewText(titleIds[i], t.title)
                 val overdue = t.dueAt != null && t.dueAt < now
                 val dueLabel = if (t.dueAt == null) "No date" else dayLabel(t.dueAt, now) + timeSuffix(t.dueAt)
