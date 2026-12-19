@@ -12,6 +12,11 @@ object Prefs {
         sp(c).edit().putInt("accent", v).apply()
     }
 
+    fun amoled(c: Context): Boolean = sp(c).getBoolean("amoled", false)
+    fun setAmoled(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean("amoled", v).apply()
+    }
+
     fun syncCode(c: Context): String {
         val v = sp(c).getString("sync_code", "ace-homework")
         return if (v.isNullOrBlank()) "ace-homework" else v
@@ -39,5 +44,20 @@ object Prefs {
     fun lastSync(c: Context): Long = sp(c).getLong("last_sync", 0L)
     fun setLastSync(c: Context, v: Long) {
         sp(c).edit().putLong("last_sync", v).apply()
+    }
+
+    fun customSubjects(c: Context): String = sp(c).getString("custom_subjects", "") ?: ""
+    fun setCustomSubjects(c: Context, v: String) {
+        sp(c).edit().putString("custom_subjects", v).apply()
+    }
+
+    fun reminderLog(c: Context): String = sp(c).getString("reminder_log", "") ?: ""
+    fun setReminderLog(c: Context, v: String) {
+        sp(c).edit().putString("reminder_log", v).apply()
+    }
+
+    fun missedKeys(c: Context): Set<String> = sp(c).getStringSet("missed_keys", emptySet()) ?: emptySet()
+    fun setMissedKeys(c: Context, v: Set<String>) {
+        sp(c).edit().putStringSet("missed_keys", v.toSet()).apply()
     }
 }
