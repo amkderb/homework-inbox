@@ -552,7 +552,7 @@ class AppState(context: Context) {
         DailyDigest.schedule(appContext)
     }
 
-    fun setTextScale(v: Float) {
+    fun pickTextScale(v: Float) {
         textScale = v
         Prefs.setTextScale(appContext, v)
     }

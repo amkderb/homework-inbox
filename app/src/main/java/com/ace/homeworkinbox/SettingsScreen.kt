@@ -332,9 +332,9 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Text("Text size", color = HWColors.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                Chip("Normal", state.textScale == 1f, accent) { state.setTextScale(1f) }
-                Chip("Large", state.textScale == 1.15f, accent) { state.setTextScale(1.15f) }
-                Chip("Extra large", state.textScale == 1.3f, accent) { state.setTextScale(1.3f) }
+                Chip("Normal", state.textScale == 1f, accent) { state.pickTextScale(1f) }
+                Chip("Large", state.textScale == 1.15f, accent) { state.pickTextScale(1.15f) }
+                Chip("Extra large", state.textScale == 1.3f, accent) { state.pickTextScale(1.3f) }
             }
             Spacer(Modifier.height(10.dp))
             Text("Accent colour", color = HWColors.Muted, fontSize = 12.sp)
