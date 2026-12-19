@@ -1,8 +1,11 @@
 package com.ace.homeworkinbox
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -90,11 +94,28 @@ fun TimeRow(label: String, minutes: Int, accent: Color, onMinus: () -> Unit, onP
 
 @Composable
 fun SettingsScreen(state: AppState, accent: Color) {
+    val ctx = state.appContext
     var code by remember { mutableStateOf(state.searchCode) }
     var hex by remember { mutableStateOf(hexOf(state.accent)) }
     var eve by remember { mutableStateOf(Prefs.eveMinutes(state.appContext)) }
     var morn by remember { mutableStateOf(Prefs.mornMinutes(state.appContext)) }
+    var newSubjectName by remember { mutableStateOf("") }
+    var newSubjectColor by remember { mutableStateOf(SUBJECT_COLORS.first()) }
+    var subjectError by remember { mutableStateOf<String?>(null) }
+    var log by remember { mutableStateOf(ReminderLog.all(state.appContext)) }
     val btnColors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF0A0C12))
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            Thread {
+                try {
+                    val text = ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    if (!text.isNullOrBlank()) state.importBackup(text)
+                } catch (e: Exception) {
+                }
+            }.start()
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -208,8 +229,73 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Spacer(Modifier.height(12.dp))
 
         Card2 {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Reminder log", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text("The last reminders sent and any missed", color = HWColors.Muted, fontSize = 11.sp)
+                }
+                TextButton(onClick = {
+                    ReminderLog.clear(state.appContext)
+                    log = ReminderLog.all(state.appContext)
+                }) {
+                    Text("Clear", color = HWColors.Muted)
+                }
+                TextButton(onClick = { log = ReminderLog.all(state.appContext) }) {
+                    Text("Refresh", color = accent)
+                }
+            }
+            if (log.isEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                Text("No reminders sent yet", color = HWColors.Muted, fontSize = 12.sp)
+            } else {
+                Spacer(Modifier.height(6.dp))
+                for (e in log.take(10)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(if (e.missed) HWColors.Red else accent)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                e.title,
+                                color = if (e.missed) HWColors.Red else HWColors.Text,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                formatDateTime(e.at) + " \u00b7 " + ReminderLog.kindLabel(e.kind),
+                                color = HWColors.Muted,
+                                fontSize = 11.sp
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Card2 {
             Text("Look", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
+            Text("Theme", color = HWColors.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+                Chip("Dark", !state.amoled, accent) { state.setAmoled(false) }
+                Chip("AMOLED", state.amoled, accent) { state.setAmoled(true) }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("AMOLED uses pure black backgrounds", color = HWColors.Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(10.dp))
             Text("Accent colour", color = HWColors.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(8.dp))
             Row {
@@ -254,6 +340,102 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Spacer(Modifier.height(12.dp))
 
         Card2 {
+            Text("Subjects", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
+            ) {
+                for (s in state.subjects) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(20.dp))
+                            .background(HWColors.Chip)
+                            .border(1.dp, HWColors.Border, RoundedCornerShape(20.dp))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(s.color)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(s.name, color = HWColors.Text, fontSize = 12.sp)
+                        if (SubjectStore.isCustom(s.name)) {
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                "\u2715",
+                                color = HWColors.Muted,
+                                fontSize = 12.sp,
+                                modifier = Modifier
+                                    .clickable {
+                                        state.removeSubject(s.name)
+                                        log = ReminderLog.all(state.appContext)
+                                    }
+                                    .padding(2.dp)
+                            )
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Text("Add your own subject", color = HWColors.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            OutlinedTextField(
+                value = newSubjectName,
+                onValueChange = { newSubjectName = it },
+                label = { Text("New subject") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors(accent)
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (c in SUBJECT_COLORS) {
+                    val ci = c.toInt()
+                    val sel = newSubjectColor == c
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color(ci))
+                            .border(2.dp, if (sel) HWColors.Text else Color.Transparent, CircleShape)
+                            .clickable { newSubjectColor = c }
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = {
+                        val err = state.addSubject(newSubjectName, newSubjectColor.toInt())
+                        if (err != null) {
+                            subjectError = err
+                        } else {
+                            subjectError = null
+                            newSubjectName = ""
+                        }
+                    },
+                    colors = btnColors,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Add subject", fontWeight = FontWeight.Bold)
+                }
+            }
+            if (subjectError != null) {
+                Text(subjectError!!, color = HWColors.Red, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Card2 {
             Text("Data", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Text("Send the open task list to anyone (WhatsApp, notes, mail)", color = HWColors.Muted, fontSize = 12.sp)
@@ -287,6 +469,25 @@ fun SettingsScreen(state: AppState, accent: Color) {
                     state.syncNow(false)
                 }, enabled = !state.syncing) {
                     Text("Back up to Supabase", color = HWColors.Muted)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("Backup (JSON file with every task, done ones included)", color = HWColors.Muted, fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    try {
+                        val json = Backup.toJson(state.tasks)
+                        val file = Backup.writeFile(ctx, json)
+                        Backup.share(ctx, file)
+                    } catch (e: Exception) {
+                    }
+                }) {
+                    Text("Export backup", color = accent, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(8.dp))
+                TextButton(onClick = { importLauncher.launch("*/*") }) {
+                    Text("Import backup", color = accent, fontWeight = FontWeight.Bold)
                 }
             }
         }
