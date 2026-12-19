@@ -54,6 +54,20 @@ sleep 1
 python3 .github/scripts/tap.py text "Daily" || echo "repeat chip not found"
 sleep 1
 
+# Scroll to the checklist section and add a step
+adb shell input swipe 360 1050 360 420 350 || true
+sleep 1
+python3 .github/scripts/tap.py text "Checklist step" || echo "checklist field not found"
+sleep 1
+adb shell input text "Zzstep"
+sleep 0.5
+adb shell input keyevent 4 || true
+sleep 1
+python3 .github/scripts/tap.py text "Add step" || echo "add step chip not found"
+sleep 1
+adb exec-out screencap -p > "$OUT/03b-checklist-typed.png"
+dump ui-03b-checklist-typed.xml
+
 # Save
 python3 .github/scripts/tap.py text "Save task" || echo "save button not found"
 sleep 2
@@ -77,6 +91,29 @@ if ! grep -q "Daily" "$OUT/ui-04-added.xml"; then
   exit 1
 fi
 echo "REPEAT BADGE OK"
+if ! grep -q 'text="0 of 1 steps done"' "$OUT/ui-04-added.xml"; then
+  echo "CHECKLIST: progress line not found"
+  grep -o 'text="[^"]*"' "$OUT/ui-04-added.xml" | head -n 80
+  exit 1
+fi
+if ! grep -q 'text="Zzstep"' "$OUT/ui-04-added.xml"; then
+  echo "CHECKLIST: step text not found"
+  grep -o 'text="[^"]*"' "$OUT/ui-04-added.xml" | head -n 80
+  exit 1
+fi
+echo "CHECKLIST ADDED OK"
+
+# Tick the step on the card
+python3 .github/scripts/tap.py text "Zzstep" || echo "step row not found"
+sleep 1.5
+adb exec-out screencap -p > "$OUT/04b-step-ticked.png"
+dump ui-04b-step-ticked.xml
+if ! grep -q 'text="1 of 1 steps done"' "$OUT/ui-04b-step-ticked.xml"; then
+  echo "CHECKLIST: step tick did not update"
+  grep -o 'text="[^"]*"' "$OUT/ui-04b-step-ticked.xml" | head -n 80
+  exit 1
+fi
+echo "CHECKLIST TICK OK"
 
 # Tick it done
 python3 .github/scripts/tap.py text "Mark done" || echo "mark done not found"
