@@ -49,6 +49,7 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun TaskCard(t: Task, accent: Color, now: Long, ticked: Boolean = false, onClick: () -> Unit, onToggle: () -> Unit) {
+    val showDone = t.done || ticked
     val overdue = t.dueAt != null && !showDone && t.dueAt < now
     val tick = remember { Animatable(if (showDone) 1f else 0f) }
     LaunchedEffect(showDone) {
