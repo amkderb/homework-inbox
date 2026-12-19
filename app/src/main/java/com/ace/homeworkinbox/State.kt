@@ -392,7 +392,7 @@ class AppState(context: Context) {
         Prefs.setAccent(appContext, argb)
     }
 
-    fun setAmoled(on: Boolean) {
+    fun pickAmoled(on: Boolean) {
         amoled = on
         Prefs.setAmoled(appContext, on)
         HWColors.setAmoled(on)

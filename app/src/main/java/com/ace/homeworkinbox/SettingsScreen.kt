@@ -290,8 +290,8 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Text("Theme", color = HWColors.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                Chip("Dark", !state.amoled, accent) { state.setAmoled(false) }
-                Chip("AMOLED", state.amoled, accent) { state.setAmoled(true) }
+                Chip("Dark", !state.amoled, accent) { state.pickAmoled(false) }
+                Chip("AMOLED", state.amoled, accent) { state.pickAmoled(true) }
             }
             Spacer(Modifier.height(4.dp))
             Text("AMOLED uses pure black backgrounds", color = HWColors.Muted, fontSize = 11.sp)
@@ -372,7 +372,6 @@ fun SettingsScreen(state: AppState, accent: Color) {
                                 modifier = Modifier
                                     .clickable {
                                         state.removeSubject(s.name)
-                                        log = ReminderLog.all(state.appContext)
                                     }
                                     .padding(2.dp)
                             )
