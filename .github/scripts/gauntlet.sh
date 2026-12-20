@@ -16,8 +16,31 @@ cleanup_test_rows() {
     "$SB_URL/rest/v1/homework_tasks?sync_key=eq.$SYNC_KEY" \
     -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" || true
 }
-trap cleanup_test_rows EXIT INT TERM
+on_exit() {
+  rc=$?
+  if [ "$rc" != "0" ]; then
+    adb logcat -d > "$OUT/logcat-fail.txt" 2>/dev/null || true
+    adb shell dumpsys window > "$OUT/window-fail.txt" 2>/dev/null || true
+  fi
+  cleanup_test_rows
+}
+trap on_exit EXIT INT TERM
 cleanup_test_rows
+
+is_app_foreground() {
+  adb shell dumpsys window 2>/dev/null | grep -q "mCurrentFocus=.*com.ace.homeworkinbox" && return 0
+  adb shell dumpsys activity activities 2>/dev/null | grep -q "mResumedActivity.*com.ace.homeworkinbox" && return 0
+  return 1
+}
+
+# The emulator launcher sometimes restarts and covers the app; bring it back.
+rescue_app() {
+  if ! is_app_foreground; then
+    echo "APP NOT FOREGROUND, bringing it back"
+    adb shell am start -n com.ace.homeworkinbox/.MainActivity >/dev/null 2>&1 || true
+    sleep 2
+  fi
+}
 
 dump() {
   adb shell rm -f /sdcard/ui.xml >/dev/null 2>&1 || true
@@ -89,6 +112,8 @@ if ! adb shell "run-as com.ace.homeworkinbox cat shared_prefs/homework_prefs.xml
 fi
 echo "SYNC KEY OK: gauntlet-test"
 
+# The AOSP launcher ANRs on this emulator and pops over the app; disable it for the run
+adb shell pm disable-user --user 0 com.android.launcher3 >/dev/null 2>&1 || true
 adb logcat -c
 adb shell am start -W -n com.ace.homeworkinbox/.MainActivity
 sleep 8
@@ -134,8 +159,9 @@ fi
 echo "ADD SHEET OK"
 
 # Focus the title field. The emulator IME sometimes swallows the first
-# characters while it is still opening, so wait for focus and the keyboard,
-# clear the field, type in short chunks and check the field's exact text.
+# characters while it is still opening, so wait for the field to have focus
+# and the keyboard to be up, clear the field, type in short chunks and check
+# the field's exact text before trying again.
 title_tapped=0
 for attempt in 1 2 3; do
   if python3 .github/scripts/tap.py class android.widget.EditText; then title_tapped=1; break; fi
@@ -149,10 +175,11 @@ for i in $(seq 1 10); do
   sleep 1
 done
 if [ "$focused" != "1" ]; then
-  echo "TITLE FIELD: keyboard not up yet"
-  sleep 3
+  echo "TITLE FIELD: keyboard did not open"
+  adb shell input keyevent 4 || true
+  sleep 1
   python3 .github/scripts/tap.py class android.widget.EditText || true
-  sleep 2
+  sleep 3
 fi
 clear_title() {
   adb shell input keycombination 113 29 >/dev/null 2>&1 || true
@@ -270,8 +297,10 @@ fi
 echo "ALL STEPS DONE MESSAGE OK"
 
 # Long-press the task for the Quick actions menu (retry if the press did not register)
+rescue_app
 menu_ok=0
 for attempt in 1 2; do
+  rescue_app
   python3 .github/scripts/tap.py longpress text "Maths workbook page 42" || echo "longpress failed"
   sleep 2
   adb exec-out screencap -p > "$OUT/04c-quick-menu.png"
@@ -291,6 +320,7 @@ adb shell input keyevent 4
 sleep 1
 
 # Tick it done
+rescue_app
 python3 .github/scripts/tap.py text "Mark done" || echo "mark done not found"
 sleep 0.4
 adb exec-out screencap -p > "$OUT/05-ticked.png"
@@ -307,6 +337,7 @@ fi
 echo "REPEAT NEXT COPY OK"
 
 # Look around: Settings tab, Today tab, back to Inbox
+rescue_app
 python3 .github/scripts/tap.py text "Settings tab" || echo "settings tab not found"
 sleep 2
 adb exec-out screencap -p > "$OUT/07-settings.png"
@@ -339,10 +370,12 @@ if ! grep -q 'text="Synced:' "$OUT/ui-10-settings-synced.xml"; then
 fi
 echo "SYNC OK: $(grep -o 'text="Synced:[^"]*"' "$OUT/ui-10-settings-synced.xml" | head -n 1)"
 
+rescue_app
 python3 .github/scripts/tap.py text "Today tab" || echo "today tab not found"
 sleep 2
 adb exec-out screencap -p > "$OUT/08-today.png"
 dump ui-08-today.xml
+rescue_app
 python3 .github/scripts/tap.py text "Inbox tab" || echo "inbox tab not found"
 sleep 2
 adb exec-out screencap -p > "$OUT/09-inbox-again.png"
