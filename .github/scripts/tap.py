@@ -55,7 +55,12 @@ def main():
     label = match.attrib.get("content-desc", "") or match.attrib.get("text", "")
     if mode == "longpress":
         print("LONGPRESS text", target, "->", label, "at", x, y)
-        subprocess.run(["adb", "shell", "input", "swipe", str(x), str(y), str(x), str(y), "900"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # A stationary motionevent DOWN held past the long-press timeout, then
+        # UP, is a real finger hold. input swipe with the same start and end is
+        # sometimes dropped as a no-op.
+        subprocess.run(["adb", "shell", "input", "motionevent", "DOWN", str(x), str(y)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        time.sleep(1.1)
+        subprocess.run(["adb", "shell", "input", "motionevent", "UP", str(x), str(y)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     else:
         print("TAP", mode, target, "->", label, "at", x, y)
         subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
