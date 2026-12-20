@@ -1,0 +1,31 @@
+name: Apply 2.0
+on:
+  workflow_dispatch:
+    inputs:
+      payload_url:
+        description: URL of the 2.0 payload tarball
+        required: true
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Put the 2.0 files on main
+        run: |
+          if grep -q 'versionName = "2.0"' app/build.gradle.kts; then echo "2.0 already on main"; exit 0; fi
+          curl -fsSL "${{ inputs.payload_url }}" -o /tmp/p20.tar.xz
+          echo "88cc3c8e1790e3e1c4869c7ef3f8c12ada1ee767d0f212f60481ef3bade172c7  /tmp/p20.tar.xz" | sha256sum -c -
+          python3 -c "import tarfile; tarfile.open('/tmp/p20.tar.xz','r:xz').extractall('.')"
+          git rm -f .github/workflows/apply20.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 1; fi
+          git commit -m "Homework Inbox 2.0: stats tab, focus durations and daily totals, exam reminders, quick add #subject and !!, move to date"
+          git push origin HEAD:main
