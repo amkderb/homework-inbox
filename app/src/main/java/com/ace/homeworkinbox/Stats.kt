@@ -139,10 +139,9 @@ fun bumpFocusDay(context: Context, millis: Long, minutes: Int) {
 }
 
 @Composable
-fun StatBox(label: String, value: String, color: Color) {
+fun StatBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
     Column(
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .clip(RoundedCornerShape(14.dp))
             .background(HWColors.Card)
             .border(1.dp, HWColors.Border, RoundedCornerShape(14.dp))
@@ -200,9 +199,9 @@ fun StatsScreen(state: AppState, accent: Color) {
         Text(dateLong(now), color = HWColors.Muted, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatBox("Done today", doneToday.toString(), accent)
-            StatBox("Focus today", focusToday.toString() + "m", accent)
-            StatBox("Streak", streak.toString() + "d", HWColors.Amber)
+            StatBox("Done today", doneToday.toString(), accent, Modifier.weight(1f))
+            StatBox("Focus today", focusToday.toString() + "m", accent, Modifier.weight(1f))
+            StatBox("Streak", streak.toString() + "d", HWColors.Amber, Modifier.weight(1f))
         }
         Spacer(Modifier.height(12.dp))
         Card2 {
