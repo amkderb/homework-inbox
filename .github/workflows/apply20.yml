@@ -2,8 +2,8 @@ name: Apply 2.0
 on:
   workflow_dispatch:
     inputs:
-      payload_url:
-        description: URL of the 2.0 payload tarball
+      patch_b64:
+        description: base64 xz patch
         required: true
 permissions:
   contents: write
@@ -17,11 +17,14 @@ jobs:
           ref: main
           fetch-depth: 0
       - name: Put the 2.0 files on main
+        env:
+          PATCH_B64: ${{ inputs.patch_b64 }}
         run: |
           if grep -q 'versionName = "2.0"' app/build.gradle.kts; then echo "2.0 already on main"; exit 0; fi
-          curl -fsSL "${{ inputs.payload_url }}" -o /tmp/p20.tar.xz
-          echo "88cc3c8e1790e3e1c4869c7ef3f8c12ada1ee767d0f212f60481ef3bade172c7  /tmp/p20.tar.xz" | sha256sum -c -
-          python3 -c "import tarfile; tarfile.open('/tmp/p20.tar.xz','r:xz').extractall('.')"
+          printf '%s' "$PATCH_B64" | base64 -d > /tmp/p20.patch.xz
+          python3 -c "import lzma; open('/tmp/p20.patch','wb').write(lzma.decompress(open('/tmp/p20.patch.xz','rb').read()))"
+          echo "bf1be77182b0c7ef8efb51c176576d9e92d53b14d9548a8bacdd24008d728857  /tmp/p20.patch" | sha256sum -c -
+          git apply --whitespace=nowarn /tmp/p20.patch
           git rm -f .github/workflows/apply20.yml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
