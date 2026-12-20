@@ -22,6 +22,21 @@ jobs:
           git fetch origin main apply-18
           git show origin/apply-18:payload18.b64 | base64 -d > /tmp/p18.tar.xz
           python3 -c "import tarfile; tarfile.open('/tmp/p18.tar.xz','r:xz').extractall('.')"
+          python3 - <<'PY'
+          p = 'app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          if 'EveningReceiver' not in s:
+              block = ('        <receiver\n'
+                       '            android:name=".EveningReceiver"\n'
+                       '            android:exported="false" />\n')
+              anchor = '        <receiver\n            android:name=".DigestReceiver"\n            android:exported="false" />\n'
+              if anchor in s:
+                  s = s.replace(anchor, anchor + block, 1)
+              else:
+                  s = s.replace('    </application>', block + '    </application>', 1)
+              open(p, 'w').write(s)
+          PY
+          grep -q 'EveningReceiver' app/src/main/AndroidManifest.xml
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
