@@ -301,7 +301,7 @@ rescue_app
 menu_ok=0
 for attempt in 1 2; do
   rescue_app
-  python3 .github/scripts/tap.py longpress text "Maths workbook page 42" || echo "longpress failed"
+  python3 .github/scripts/tap.py longpress "Maths workbook page 42" || echo "longpress failed"
   sleep 2
   adb exec-out screencap -p > "$OUT/04c-quick-menu.png"
   dump ui-04c-quick-menu.xml
@@ -406,9 +406,11 @@ adb shell input keyevent 4
 sleep 1
 
 adb logcat -d > "$OUT/logcat.txt"
-if grep -E "FATAL EXCEPTION|AndroidRuntime: FATAL" "$OUT/logcat.txt" >/dev/null; then
+# Only a crash of our own app fails the run; the emulator's SystemUI and launcher
+# throw their own FATAL exceptions on this image.
+if grep -A 3 "FATAL EXCEPTION" "$OUT/logcat.txt" | grep -q "Process: com.ace.homeworkinbox"; then
   echo "CRASH FOUND IN LOGCAT"
-  grep -A 25 -E "FATAL EXCEPTION|AndroidRuntime: FATAL" "$OUT/logcat.txt" | head -n 80
+  grep -A 25 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -n 80
   exit 1
 fi
 PID=$(adb shell pidof com.ace.homeworkinbox || true)
