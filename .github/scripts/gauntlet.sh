@@ -25,11 +25,47 @@ dump() {
   adb exec-out cat /sdcard/ui.xml > "$OUT/$1" 2>/dev/null || true
 }
 
+# Exact text of the first EditText (the title field in the add sheet)
+field_text() {
+  python3 - "$1" <<'PY'
+import sys, xml.etree.ElementTree as ET
+txt = ""
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+    for n in root.iter("node"):
+        if n.attrib.get("class") == "android.widget.EditText":
+            txt = n.attrib.get("text", "")
+            break
+except Exception:
+    pass
+print(txt)
+PY
+}
+
+# True when some EditText has keyboard focus
+field_focused() {
+  python3 - "$1" <<'PY'
+import sys, xml.etree.ElementTree as ET
+ok = False
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+    for n in root.iter("node"):
+        if n.attrib.get("class") == "android.widget.EditText" and n.attrib.get("focused") == "true":
+            ok = True
+            break
+except Exception:
+    pass
+sys.exit(0 if ok else 1)
+PY
+}
+
 adb wait-for-device
 sleep 8
 adb shell settings put global window_animation_scale 0 || true
 adb shell settings put global transition_animation_scale 0 || true
 adb shell settings put global animator_duration_scale 0 || true
+# Keep the emulator launcher's "isn't responding" dialog from covering the app
+adb shell settings put global hide_error_dialogs 1 || true
 adb shell input keyevent 82 || true
 adb shell wm dismiss-keyguard || true
 adb uninstall com.ace.homeworkinbox >/dev/null 2>&1 || true
@@ -78,28 +114,77 @@ if ! grep -q 'text="Priority"' "$OUT/ui-01-home.xml" || ! grep -q 'text="Subject
 fi
 echo "SORT CHIPS OK"
 
-# Open the add sheet
-python3 .github/scripts/tap.py text "Add task" || echo "add button not found"
-sleep 2
-adb exec-out screencap -p > "$OUT/02-add-sheet.png"
-dump ui-02-add-sheet.xml
-
-# Focus the title field and type a task with a date phrase (verify it landed, retry if not)
-python3 .github/scripts/tap.py class android.widget.EditText || echo "title field not found"
-sleep 2
-typed=0
+# Open the add sheet (retry if a slow start swallowed the tap)
+sheet=0
 for attempt in 1 2 3; do
-  adb shell input text "Maths%sworkbook"
-  sleep 0.5
-  adb shell input text "%spage%s42"
-  sleep 0.5
-  adb shell input text "%sdue%stomorrow"
-  sleep 1.5
-  dump ui-03-typed.xml
-  if grep -q 'Maths workbook page 42 due tomorrow' "$OUT/ui-03-typed.xml"; then typed=1; break; fi
-  echo "TYPE retry $attempt"
-  python3 .github/scripts/tap.py class android.widget.EditText || true
+  dismiss_anr
+  python3 .github/scripts/tap.py text "Add task" || echo "add button not found"
+  sleep 2
+  dismiss_anr
+  adb exec-out screencap -p > "$OUT/02-add-sheet.png"
+  dump ui-02-add-sheet.xml
+  if grep -q 'text="Save task"' "$OUT/ui-02-add-sheet.xml"; then sheet=1; break; fi
+  echo "ADD SHEET retry $attempt"
+done
+if [ "$sheet" != "1" ]; then
+  echo "ADD SHEET: did not open"
+  grep -o 'text="[^"]*"' "$OUT/ui-02-add-sheet.xml" | head -n 40
+  exit 1
+fi
+echo "ADD SHEET OK"
+
+# Focus the title field. The emulator IME sometimes swallows the first
+# characters while it is still opening, so wait for focus and the keyboard,
+# clear the field, type in short chunks and check the field's exact text.
+title_tapped=0
+for attempt in 1 2 3; do
+  if python3 .github/scripts/tap.py class android.widget.EditText; then title_tapped=1; break; fi
   sleep 1
+done
+if [ "$title_tapped" != "1" ]; then echo "TITLE FIELD: not found"; exit 1; fi
+focused=0
+for i in $(seq 1 10); do
+  dump ui-03-focus.xml
+  if field_focused "$OUT/ui-03-focus.xml" && adb shell dumpsys input_method | grep -q "mInputShown=true"; then focused=1; break; fi
+  sleep 1
+done
+if [ "$focused" != "1" ]; then
+  echo "TITLE FIELD: keyboard not up yet"
+  sleep 3
+  python3 .github/scripts/tap.py class android.widget.EditText || true
+  sleep 2
+fi
+clear_title() {
+  adb shell input keycombination 113 29 >/dev/null 2>&1 || true
+  sleep 0.4
+  adb shell input keyevent 67 >/dev/null 2>&1 || true
+  sleep 0.4
+  dump ui-03-clear.xml
+  local cur
+  cur=$(field_text "$OUT/ui-03-clear.xml")
+  if [ -n "$cur" ]; then
+    adb shell input keyevent 123 >/dev/null 2>&1 || true
+    adb shell "for i in \$(seq 1 70); do input keyevent 67; done" >/dev/null 2>&1 || true
+  fi
+  sleep 0.4
+}
+typed=0
+for attempt in 1 2 3 4; do
+  if [ "$attempt" != "1" ]; then
+    echo "TYPE retry $attempt"
+    python3 .github/scripts/tap.py class android.widget.EditText || true
+    sleep 1
+    clear_title
+  fi
+  for part in "Maths%sworkbook" "%spage%s42" "%sdue%stomorrow"; do
+    adb shell input text "$part"
+    sleep 0.7
+  done
+  sleep 1.2
+  dump ui-03-typed.xml
+  got=$(field_text "$OUT/ui-03-typed.xml")
+  if [ "$got" = "Maths workbook page 42 due tomorrow" ]; then typed=1; break; fi
+  echo "TYPE got: $got"
 done
 if [ "$typed" != "1" ]; then
   echo "TYPING FAILED"
@@ -184,12 +269,19 @@ if ! grep -q 'text="All steps done"' "$OUT/ui-04b-step-ticked.xml"; then
 fi
 echo "ALL STEPS DONE MESSAGE OK"
 
-# Long-press the task for the Quick actions menu
-python3 .github/scripts/tap.py longpress text "Maths workbook page 42" || echo "longpress failed"
-sleep 2
-adb exec-out screencap -p > "$OUT/04c-quick-menu.png"
-dump ui-04c-quick-menu.xml
-if ! grep -q 'text="Quick actions"' "$OUT/ui-04c-quick-menu.xml"; then
+# Long-press the task for the Quick actions menu (retry if the press did not register)
+menu_ok=0
+for attempt in 1 2; do
+  python3 .github/scripts/tap.py longpress text "Maths workbook page 42" || echo "longpress failed"
+  sleep 2
+  adb exec-out screencap -p > "$OUT/04c-quick-menu.png"
+  dump ui-04c-quick-menu.xml
+  if grep -q 'text="Quick actions"' "$OUT/ui-04c-quick-menu.xml"; then menu_ok=1; break; fi
+  echo "QUICK MENU retry $attempt"
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 1
+done
+if [ "$menu_ok" != "1" ]; then
   echo "QUICK MENU: menu did not open"
   grep -o 'text="[^"]*"' "$OUT/ui-04c-quick-menu.xml" | head -n 60
   exit 1
@@ -202,7 +294,7 @@ sleep 1
 python3 .github/scripts/tap.py text "Mark done" || echo "mark done not found"
 sleep 0.4
 adb exec-out screencap -p > "$OUT/05-ticked.png"
-sleep 2
+sleep 3
 adb exec-out screencap -p > "$OUT/06-after-tick.png"
 dump ui-06-after-tick.xml
 
