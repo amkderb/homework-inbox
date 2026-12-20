@@ -1,0 +1,32 @@
+name: Apply 1.8
+on: workflow_dispatch
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the apply branch
+        uses: actions/checkout@v4
+        with:
+          ref: apply-18
+          fetch-depth: 0
+      - name: Put the 1.8 files on main and start the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin main
+          git checkout -B main origin/main
+          base64 -d payload18.b64 > /tmp/p18.tar.xz
+          rm -f payload18.b64
+          python3 -c "import tarfile; tarfile.open('/tmp/p18.tar.xz','r:xz').extractall('.')"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 1; fi
+          git commit -m "Homework Inbox 1.8: bulk paste list, exam countdowns, evening check, streak, notification Tomorrow, widget overdue count"
+          git push origin HEAD:main
+          gh workflow run build.yml -R "${{ github.repository }}" --ref main
