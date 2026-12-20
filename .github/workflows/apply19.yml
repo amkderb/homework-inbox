@@ -1,0 +1,33 @@
+name: Apply 1.9
+on: workflow_dispatch
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the apply branch
+        uses: actions/checkout@v4
+        with:
+          ref: apply-19
+          fetch-depth: 0
+      - name: Put the 1.9 files on main and start the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin main
+          git checkout -B main origin/main
+          base64 -d payload19.b64 > /tmp/p19.z
+          python3 -c "import zlib; open('/tmp/p19.patch','wb').write(zlib.decompress(open('/tmp/p19.z','rb').read()))"
+          git apply --whitespace=nowarn /tmp/p19.patch
+          rm -f .github/workflows/apply18.yml .github/workflows/apply19.yml payload19.b64
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 1; fi
+          git commit -m "Homework Inbox 1.9: quick add bar, focus timer, open by subject, exam lines in digest/evening, recently deleted restore, next week action"
+          git push origin HEAD:main
+          gh workflow run build.yml -R "${{ github.repository }}" --ref main
