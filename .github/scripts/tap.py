@@ -21,8 +21,13 @@ def dump():
 
 
 def main():
-    mode = sys.argv[1] if len(sys.argv) > 1 else "text"
-    target = sys.argv[2] if len(sys.argv) > 2 else ""
+    args = sys.argv[1:]
+    mode = args[0] if len(args) > 0 else "text"
+    # Accept both "tap.py longpress <text>" and the older "tap.py longpress text <text>".
+    if len(args) >= 3 and args[1] in ("text", "class"):
+        mode, target = args[0], args[2]
+    else:
+        target = args[1] if len(args) > 1 else ""
     root = dump()
     if root is None:
         print("NO UI DUMP")
