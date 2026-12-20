@@ -40,6 +40,10 @@ data class Exam(val id: String, val name: String, val subject: String, val at: L
 object ExamStore {
     fun all(context: Context): List<Exam> = examsFromJson(Prefs.exams(context)).sortedBy { it.at }
 
+    fun save(context: Context, list: List<Exam>) {
+        Prefs.setExams(context, examsJson(list))
+    }
+
     fun add(context: Context, name: String, subject: String, at: Long): List<Exam> {
         val list = all(context) + Exam(UUID.randomUUID().toString(), name.trim(), subject, at)
         Prefs.setExams(context, examsJson(list))

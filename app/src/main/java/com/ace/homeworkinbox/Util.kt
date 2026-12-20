@@ -219,6 +219,11 @@ fun parseQuickText(raw: String, now: Long = System.currentTimeMillis()): QuickPa
         priority = 2
         text = bang.replace(text, " ")
     }
+    val urgent = Regex("\\b(urgent|important)\\b", RegexOption.IGNORE_CASE)
+    if (urgent.containsMatchIn(text)) {
+        priority = 2
+        text = urgent.replace(text, " ")
+    }
     val p = DateParser.parse(text.trim(), now)
     val title = p.title.trim().ifEmpty { raw.trim() }
     return QuickParse(title, tagged ?: guessSubject(title), p.dueAt, priority)

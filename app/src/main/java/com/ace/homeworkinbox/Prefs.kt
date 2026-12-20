@@ -163,4 +163,19 @@ object Prefs {
     fun setExamReminders(c: Context, v: Boolean) {
         sp(c).edit().putBoolean("exam_reminders", v).apply()
     }
+
+    fun autoSync(c: Context): Boolean = sp(c).getBoolean("auto_sync", true)
+    fun setAutoSync(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean("auto_sync", v).apply()
+    }
+
+    fun weeklyOn(c: Context): Boolean = sp(c).getBoolean("weekly_on", false)
+    fun setWeeklyOn(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean("weekly_on", v).apply()
+    }
+
+    fun weeklyMinutes(c: Context): Int = sp(c).getInt("weekly_minutes", 1140)
+    fun setWeeklyMinutes(c: Context, v: Int) {
+        sp(c).edit().putInt("weekly_minutes", v).apply()
+    }
 }

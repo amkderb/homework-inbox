@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
@@ -47,12 +48,25 @@ class AppState(context: Context) {
     var deletedTasks by mutableStateOf<List<Task>>(emptyList())
     var statsKey by mutableStateOf(0)
     var examRemindersOn by mutableStateOf(Prefs.examReminders(appContext))
+    var autoSyncOn by mutableStateOf(Prefs.autoSync(appContext))
+    var weeklyOn by mutableStateOf(Prefs.weeklyOn(appContext))
+    var weeklyMinutes by mutableStateOf(Prefs.weeklyMinutes(appContext))
+    private var autoSyncJob: Job? = null
     private var undoItems: List<Task> = emptyList()
     private var undoSpawnIds: List<String> = emptyList()
 
     private fun initialSyncStatus(): String {
         val last = Prefs.lastSync(appContext)
         return if (last > 0) "Last sync " + formatDateTime(last) else "Not synced yet"
+    }
+
+    private fun scheduleAutoSync() {
+        if (!autoSyncOn) return
+        autoSyncJob?.cancel()
+        autoSyncJob = scope.launch {
+            delay(3500)
+            if (!syncing) syncNow(true)
+        }
     }
 
     fun load() {
@@ -79,6 +93,7 @@ class AppState(context: Context) {
         syncNow(true)
         DailyDigest.schedule(appContext)
         EveningCheck.schedule(appContext)
+        WeeklyRecap.schedule(appContext)
         ExamReminders.scheduleAll(appContext, exams)
     }
 
@@ -173,6 +188,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
         }
     }
 
@@ -202,6 +218,7 @@ class AppState(context: Context) {
                     Reminders.scheduleAll(appContext, list)
                     HomeWidget.updateAll(appContext)
                 }
+            scheduleAutoSync()
                 event = UiEvent("Marked done", true)
             }
         } else {
@@ -217,6 +234,7 @@ class AppState(context: Context) {
                     Reminders.scheduleAll(appContext, list)
                     HomeWidget.updateAll(appContext)
                 }
+            scheduleAutoSync()
                 event = UiEvent("Marked not done", true)
             }
         }
@@ -254,6 +272,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent(targets.size.toString() + " marked done", true)
         }
     }
@@ -282,6 +301,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent(targets.size.toString() + " deleted", true)
         }
     }
@@ -354,6 +374,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent(updated.size.toString() + " moved to " + label, true)
         }
     }
@@ -377,6 +398,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
         }
     }
 
@@ -405,6 +427,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent("Task deleted", true)
         }
     }
@@ -429,6 +452,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent("Undone", false)
         }
     }
@@ -471,6 +495,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent(updated.size.toString() + " moved to today", true)
         }
     }
@@ -498,6 +523,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent("Archive cleared", true)
         }
     }
@@ -545,10 +571,15 @@ class AppState(context: Context) {
             }
             val list = withContext(Dispatchers.IO) { repo.all() }
             tasks = list
+            subjects = SubjectStore.all()
+            exams = ExamStore.all(appContext)
+            statsKey++
             withContext(Dispatchers.IO) {
                 Reminders.scheduleAll(appContext, list)
+                ExamReminders.scheduleAll(appContext, exams)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent("Imported " + n + " tasks", false)
             syncNow(true)
         }
@@ -568,6 +599,27 @@ class AppState(context: Context) {
     fun setSound(on: Boolean) {
         soundOn = on
         Prefs.setSound(appContext, on)
+    }
+
+    fun setAutoSync(on: Boolean) {
+        autoSyncOn = on
+        Prefs.setAutoSync(appContext, on)
+        event = UiEvent(if (on) "Auto sync on" else "Auto sync off", false)
+        if (on) scheduleAutoSync()
+    }
+
+    fun setWeekly(on: Boolean) {
+        weeklyOn = on
+        Prefs.setWeeklyOn(appContext, on)
+        WeeklyRecap.schedule(appContext)
+        event = UiEvent(if (on) "Weekly recap on" else "Weekly recap off", false)
+    }
+
+    fun setWeeklyTime(minutes: Int) {
+        val m = ((minutes % 1440) + 1440) % 1440
+        weeklyMinutes = m
+        Prefs.setWeeklyMinutes(appContext, m)
+        WeeklyRecap.schedule(appContext)
     }
 
     fun setDigest(on: Boolean) {
@@ -639,6 +691,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
         }
     }
 
@@ -711,6 +764,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent("Moved to " + dayLabel(at, now), true)
         }
     }
@@ -802,6 +856,7 @@ class AppState(context: Context) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+            scheduleAutoSync()
             event = UiEvent("Task restored", false)
         }
     }

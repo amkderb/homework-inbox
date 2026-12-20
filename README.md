@@ -38,6 +38,15 @@ Supabase project so Pally can add and tick tasks directly.
 
 ## Version notes
 
+### 2.1
+- Auto sync: a few seconds after any add, tick, edit, delete or move the app pushes the change by itself, so Pally and the other phone see it without reopening; switch in Settings, Sync (on by default).
+- Backup now carries exams, custom subjects and stats (done counts, focus per day, streak, total done, done days) alongside every task; import merges them, and older backups still load.
+- Weekly recap notification on Sunday at a time you pick (default 19:00, switch in Settings, Reminders): homework done this week, focus minutes, what is due in the week ahead and exams in the next 7 days; tapping it opens Stats.
+- Stats fixes: Done all time counts done tasks from before 2.0 too, Best streak reads "1 day" not "1 days", plus new Done this week by subject bars and a Best day this week line.
+- Quick add understands "urgent" and "important" as high priority, stripped from the title like !!.
+- Daily summary and Evening check mention exams 2 to 3 days away, not only today and tomorrow.
+- Version 2.1 / versionCode 12.
+
 ### 2.0
 - Stats tab: today's done count and focus minutes, the current streak, a 7-day bar chart of homework ticked done, focus minutes this week and today, best streak, open tasks by subject with bars, and totals (open, done this week, done all time). Recorded from now on, and past done tasks count on the chart from their last-updated date.
 - Focus timer gain durations in the Quick actions menu: 15, 25, 45 and 60 minutes; focus minutes are also totalled per day ("25 min focus today" on Today).

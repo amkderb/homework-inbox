@@ -102,6 +102,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
     var morn by remember { mutableStateOf(Prefs.mornMinutes(state.appContext)) }
     var digestMin by remember { mutableStateOf(state.digestMinutes) }
     var eveningMin by remember { mutableStateOf(state.eveningMinutes) }
+    var weeklyMin by remember { mutableStateOf(state.weeklyMinutes) }
     var examName by remember { mutableStateOf("") }
     var examSubject by remember { mutableStateOf("Other") }
     var examAt by remember { mutableStateOf<Long?>(null) }
@@ -176,6 +177,23 @@ fun SettingsScreen(state: AppState, accent: Color) {
                 color = HWColors.Muted,
                 fontSize = 11.sp
             )
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Auto sync", color = HWColors.Text, fontSize = 14.sp)
+                    Text("Push changes a few seconds after each edit", color = HWColors.Muted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = state.autoSyncOn,
+                    onCheckedChange = { state.setAutoSync(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF0A0C12),
+                        checkedTrackColor = accent,
+                        uncheckedTrackColor = HWColors.Chip,
+                        uncheckedThumbColor = HWColors.Muted
+                    )
+                )
+            }
         }
         Spacer(Modifier.height(12.dp))
 
@@ -296,6 +314,38 @@ fun SettingsScreen(state: AppState, accent: Color) {
                         uncheckedTrackColor = HWColors.Chip,
                         uncheckedThumbColor = HWColors.Muted
                     )
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Weekly recap", color = HWColors.Text, fontSize = 14.sp)
+                    Text("Sunday summary: done, focus, the week ahead and exams", color = HWColors.Muted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = state.weeklyOn,
+                    onCheckedChange = { state.setWeekly(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF0A0C12),
+                        checkedTrackColor = accent,
+                        uncheckedTrackColor = HWColors.Chip,
+                        uncheckedThumbColor = HWColors.Muted
+                    )
+                )
+            }
+            if (state.weeklyOn) {
+                TimeRow(
+                    label = "Sunday time",
+                    minutes = weeklyMin,
+                    accent = accent,
+                    onMinus = {
+                        weeklyMin = ((weeklyMin - 30) % 1440 + 1440) % 1440
+                        state.setWeeklyTime(weeklyMin)
+                    },
+                    onPlus = {
+                        weeklyMin = (weeklyMin + 30) % 1440
+                        state.setWeeklyTime(weeklyMin)
+                    }
                 )
             }
             Spacer(Modifier.height(10.dp))
@@ -670,12 +720,12 @@ fun SettingsScreen(state: AppState, accent: Color) {
                 }
             }
             Spacer(Modifier.height(6.dp))
-            Text("Backup (JSON file with every task, done ones included)", color = HWColors.Muted, fontSize = 12.sp)
+            Text("Backup (JSON file: every task, exams, custom subjects and stats)", color = HWColors.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = {
                     try {
-                        val json = Backup.toJson(state.tasks)
+                        val json = Backup.toJson(ctx, state.tasks)
                         val file = Backup.writeFile(ctx, json)
                         Backup.share(ctx, file)
                     } catch (e: Exception) {

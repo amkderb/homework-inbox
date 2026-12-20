@@ -140,6 +140,8 @@ fun HomeworkApp(
         if (!s.isNullOrBlank()) {
             if (s == "today") {
                 tab = 1
+            } else if (s == "stats") {
+                tab = 2
             } else if (s == "new_task") {
                 editing = null
                 prefill = null

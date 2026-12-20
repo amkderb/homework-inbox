@@ -225,6 +225,7 @@ class BootReceiver : BroadcastReceiver() {
                 Reminders.scheduleAll(app, repo.all())
                 DailyDigest.schedule(app)
                 EveningCheck.schedule(app)
+                WeeklyRecap.schedule(app)
                 ExamReminders.scheduleAll(app, ExamStore.all(app))
                 HomeWidget.updateAll(app)
             } catch (e: Exception) {

@@ -185,9 +185,13 @@ fun StatsScreen(state: AppState, accent: Color) {
     val focusWeek = (0..6).sumOf { focusMap[dayStamp(addDays(today, -it))] ?: 0 }
     val streak = streakDays(ctx, now)
     val best = maxOf(streak, Prefs.bestStreak(ctx))
-    val doneAll = Prefs.totalDone(ctx)
+    val doneAll = maxOf(Prefs.totalDone(ctx), active.count { it.done })
+    val bestDay = days7.maxOfOrNull { it.second } ?: 0
     val bySubject = open.groupBy { it.subject }.map { it.key to it.value.size }.sortedByDescending { it.second }
     val maxOpen = maxOf(1, bySubject.map { it.second }.maxOrNull() ?: 1)
+    val weekAgo = addDays(today, -6)
+    val doneBySubject = active.filter { it.done && it.updatedAt >= weekAgo }.groupBy { it.subject }.map { it.key to it.value.size }.sortedByDescending { it.second }
+    val maxDone = maxOf(1, doneBySubject.map { it.second }.maxOrNull() ?: 1)
 
     Column(
         modifier = Modifier
@@ -258,7 +262,7 @@ fun StatsScreen(state: AppState, accent: Color) {
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Best streak", color = HWColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text(best.toString() + " days", color = HWColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text(best.toString() + if (best == 1) " day" else " days", color = HWColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -313,6 +317,56 @@ fun StatsScreen(state: AppState, accent: Color) {
         }
         Spacer(Modifier.height(12.dp))
         Card2 {
+            Text("Done this week by subject", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            if (doneBySubject.isEmpty()) {
+                Text("Nothing ticked done yet this week", color = HWColors.Muted, fontSize = 12.sp)
+            } else {
+                for ((name, n) in doneBySubject) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(subjectColor(name))
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            name,
+                            color = HWColors.Text,
+                            fontSize = 12.sp,
+                            modifier = Modifier.width(110.dp),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(HWColors.Chip)
+                        ) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth(n.toFloat() / maxDone.toFloat())
+                                    .height(8.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(subjectColor(name))
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Text(n.toString(), color = HWColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Card2 {
             Text("Totals", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -328,6 +382,11 @@ fun StatsScreen(state: AppState, accent: Color) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Done all time", color = HWColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 Text(doneAll.toString(), color = HWColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Best day this week", color = HWColors.Muted, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text(bestDay.toString(), color = HWColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
         Spacer(Modifier.height(24.dp))

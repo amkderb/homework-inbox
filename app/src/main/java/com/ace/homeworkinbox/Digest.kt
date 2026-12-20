@@ -75,7 +75,8 @@ object DailyDigest {
         val exams = ExamStore.all(app)
         val exToday = exams.filter { daysUntil(it.at, now) == 0 }
         val exTomorrow = exams.filter { daysUntil(it.at, now) == 1 }
-        if (overdue.isEmpty() && today.isEmpty() && exToday.isEmpty() && exTomorrow.isEmpty()) return
+        val exSoon = exams.filter { val d = daysUntil(it.at, now); d == 2 || d == 3 }
+        if (overdue.isEmpty() && today.isEmpty() && exToday.isEmpty() && exTomorrow.isEmpty() && exSoon.isEmpty()) return
         val parts = ArrayList<String>()
         if (exToday.isNotEmpty()) parts.add("exam today")
         if (overdue.isNotEmpty()) parts.add(overdue.size.toString() + " overdue")
@@ -83,6 +84,7 @@ object DailyDigest {
         val title = when {
             exToday.isNotEmpty() -> "Exam today: " + exToday[0].name
             exTomorrow.isNotEmpty() && overdue.isEmpty() && today.isEmpty() -> "Exam tomorrow: " + exTomorrow[0].name
+            exSoon.isNotEmpty() && overdue.isEmpty() && today.isEmpty() -> "Exam " + daysLeftLabel(exSoon[0].at, now) + ": " + exSoon[0].name
             overdue.isNotEmpty() && today.isEmpty() -> "Overdue homework: " + overdue.size
             today.isNotEmpty() && overdue.isEmpty() -> "Due today: " + today.size
             else -> "Due today: " + today.size + " \u00b7 " + overdue.size + " overdue"
@@ -90,6 +92,7 @@ object DailyDigest {
         val lines = ArrayList<String>()
         for (e in exToday) lines.add("Exam today: " + e.name + " (" + e.subject + ")")
         for (e in exTomorrow) lines.add("Exam tomorrow: " + e.name + " (" + e.subject + ")")
+        for (e in exSoon) lines.add("Exam " + daysLeftLabel(e.at, now) + ": " + e.name + " (" + e.subject + ")")
         for (t in (overdue + today).take(4)) lines.add("\u2022 " + t.title + " (" + t.subject + ")")
         val extra = overdue.size + today.size - 4
         if (extra > 0) lines.add("+" + extra + " more")
