@@ -65,6 +65,26 @@ print(txt)
 PY
 }
 
+# True when some visible text on screen still contains the date phrase.
+# The Quick add field's own hint ("Quick add: Maths page 42 due tomorrow") is skipped.
+has_title_phrase() {
+  python3 - "$1" "$2" <<'PY2'
+import sys, xml.etree.ElementTree as ET
+xml_path, phrase = sys.argv[1], sys.argv[2].lower()
+found = False
+try:
+    root = ET.parse(xml_path).getroot()
+    for n in root.iter("node"):
+        t = n.attrib.get("text", "")
+        if phrase in t.lower() and not t.startswith("Quick add:"):
+            found = True
+            break
+except Exception:
+    pass
+sys.exit(0 if found else 1)
+PY2
+}
+
 # True when some EditText has keyboard focus
 field_focused() {
   python3 - "$1" <<'PY'
@@ -194,7 +214,7 @@ if ! grep -q 'text="Science poster"' "$OUT/ui-01c-quick-added.xml"; then
   grep -o 'text="[^"]*"' "$OUT/ui-01c-quick-added.xml" | head -n 60
   exit 1
 fi
-if grep -qi 'text="[^"]*due tomorrow[^"]*"' "$OUT/ui-01c-quick-added.xml"; then
+if has_title_phrase "$OUT/ui-01c-quick-added.xml" "due tomorrow"; then
   echo "QUICK ADD: date phrase still in title"
   exit 1
 fi
@@ -316,7 +336,7 @@ if ! grep -q 'text="Maths workbook page 42"' "$OUT/ui-04-added.xml"; then
   grep -o 'text="[^"]*"' "$OUT/ui-04-added.xml" | head -n 60
   exit 1
 fi
-if grep -qi 'text="[^"]*due tomorrow[^"]*"' "$OUT/ui-04-added.xml"; then
+if has_title_phrase "$OUT/ui-04-added.xml" "due tomorrow"; then
   echo "LIVE DATE: date phrase still in the title"
   exit 1
 fi
