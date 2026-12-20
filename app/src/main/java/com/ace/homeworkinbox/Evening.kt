@@ -1,0 +1,119 @@
+package com.ace.homeworkinbox
+
+import android.Manifest
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import java.util.Calendar
+
+object EveningCheck {
+    const val ACTION = "com.ace.homeworkinbox.ACTION_EVENING"
+    private const val REQ = 4300
+    private const val NOTE_ID = 4343
+
+    private fun pending(context: Context, flags: Int): PendingIntent? {
+        val i = Intent(context, EveningReceiver::class.java)
+        i.action = ACTION
+        i.data = Uri.parse("hw://digest/evening")
+        return PendingIntent.getBroadcast(context, REQ, i, flags or PendingIntent.FLAG_IMMUTABLE)
+    }
+
+    fun schedule(context: Context) {
+        val app = context.applicationContext
+        val am = app.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        if (!Prefs.eveningOn(app)) {
+            val existing = pending(app, PendingIntent.FLAG_NO_CREATE)
+            if (existing != null) {
+                am.cancel(existing)
+                existing.cancel()
+            }
+            return
+        }
+        val mins = Prefs.eveningMinutes(app)
+        val cal = Calendar.getInstance()
+        cal.set(Calendar.HOUR_OF_DAY, mins / 60)
+        cal.set(Calendar.MINUTE, mins % 60)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        if (cal.timeInMillis <= System.currentTimeMillis() + 5000L) cal.add(Calendar.DAY_OF_YEAR, 1)
+        val pi = pending(app, PendingIntent.FLAG_UPDATE_CURRENT) ?: return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+            }
+        } catch (e: SecurityException) {
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, cal.timeInMillis, pi)
+        }
+    }
+
+    fun show(context: Context) {
+        val app = context.applicationContext
+        Notifications.ensureChannels(app)
+        SubjectStore.ensureLoaded(app)
+        if (Build.VERSION.SDK_INT >= 33) {
+            val ok = ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            if (!ok) return
+        }
+        val repo = TaskRepository(app)
+        val now = System.currentTimeMillis()
+        val todayStart = startOfDay(now)
+        val open = repo.all().filter { !it.done && !it.deleted }
+        val overdue = open.filter { it.dueAt != null && it.dueAt < now }.sortedBy { it.dueAt }
+        val today = open.filter { it.dueAt != null && it.dueAt >= now && startOfDay(it.dueAt) == todayStart }.sortedBy { it.dueAt }
+        if (overdue.isEmpty() && today.isEmpty()) return
+        val title = when {
+            overdue.isNotEmpty() && today.isEmpty() -> "Still overdue: " + overdue.size
+            today.isNotEmpty() && overdue.isEmpty() -> "Still open today: " + today.size
+            else -> "Still open: " + today.size + " today \u00b7 " + overdue.size + " overdue"
+        }
+        val lines = ArrayList<String>()
+        for (t in (overdue + today).take(4)) lines.add("\u2022 " + t.title + " (" + t.subject + ")")
+        val extra = overdue.size + today.size - 4
+        if (extra > 0) lines.add("+" + extra + " more")
+        val channel = if (Prefs.sound(app)) Notifications.CHANNEL_ON else Notifications.CHANNEL_SILENT
+        val openIntent = Intent(app, MainActivity::class.java)
+        openIntent.putExtra("shortcut", "today")
+        openIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        val pi = PendingIntent.getActivity(app, 992, openIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = NotificationCompat.Builder(app, channel)
+            .setSmallIcon(R.drawable.ic_stat_homework)
+            .setContentTitle(title)
+            .setContentText(lines.firstOrNull() ?: "")
+            .setStyle(NotificationCompat.BigTextStyle().bigText(lines.joinToString("\n")))
+            .setPriority(if (Prefs.sound(app)) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        try {
+            NotificationManagerCompat.from(app).notify(NOTE_ID, n)
+            ReminderLog.add(app, ReminderEntry(now, title, "Today", "evening", false))
+        } catch (e: SecurityException) {
+        }
+    }
+}
+
+class EveningReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val result = goAsync()
+        val app = context.applicationContext
+        Thread {
+            try {
+                EveningCheck.show(app)
+                EveningCheck.schedule(app)
+            } catch (e: Exception) {
+            } finally {
+                result.finish()
+            }
+        }.start()
+    }
+}

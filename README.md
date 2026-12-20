@@ -38,6 +38,15 @@ Supabase project so Pally can add and tick tasks directly.
 
 ## Version notes
 
+### 1.8
+- Bulk add: "Paste list" on the Inbox opens a sheet where one task per line is read at once (bullets and numbers stripped, date phrases like "due tomorrow" detected, subject guessed) with a preview and one Add button. Sharing a multi-line text into the app opens the same sheet prefilled.
+- Exams: add exams (name, subject, date from an in-app calendar) in Settings; the Today screen shows a countdown card with days left (red within 3 days, amber within 7).
+- Evening check: an optional second notification at a time you pick (default 6:00 PM) listing what is still open today and overdue; toggle and time in Settings, Reminders.
+- Streak: a "N-day streak" line on Today counts consecutive days with at least one task ticked done (from the app, the widget or a notification).
+- Notification actions now include Tomorrow beside Mark done and Snooze 1h; it moves the task to tomorrow keeping its time.
+- Today tab shows the count of tasks due today or overdue; the home-screen widget header shows "N overdue · M today".
+- Fixed the 1.7 Gauntlet typing flake (clear the field, wait for the keyboard, verify the exact title, retry), the long press now holds with motionevent DOWN/UP, and system error dialogs are hidden during the run.
+
 ### 1.7
 - Long-press any task card for Quick actions: mark done / not done, edit, duplicate, share, move to today or tomorrow, skip to next (repeating tasks) and delete.
 - Daily summary notification: one notification each morning (time set in Settings, default 07:30) listing what is overdue and due today with the first few titles, plus how many are due tomorrow; tap opens the Today tab. Toggle and time in Settings, Reminders. Does not fire on a free day.

@@ -29,6 +29,7 @@ class HomeworkWidgetProvider : AppWidgetProvider() {
                         val t = repo.findById(taskId)
                         if (t != null) {
                             val now = System.currentTimeMillis()
+                            recordDoneDay(app, now)
                             repo.upsert(t.copy(done = true, updatedAt = now, dirty = true))
                             spawnNextCopy(repo, t, now)
                             Notifications.cancel(app, t.id)
@@ -83,7 +84,14 @@ object HomeWidget {
         ).take(maxRows)
         val rv = RemoteViews(context.packageName, R.layout.widget_homework)
         val todayCount = all.count { it.dueAt != null && startOfDay(it.dueAt) == startOfDay(now) }
-        rv.setTextViewText(R.id.w_count, if (todayCount > 0) todayCount.toString() + " due today" else all.size.toString() + " open")
+        val overdueCount = all.count { it.dueAt != null && it.dueAt < now }
+        val header = when {
+            overdueCount > 0 && todayCount > 0 -> overdueCount.toString() + " overdue \u00b7 " + todayCount + " today"
+            overdueCount > 0 -> overdueCount.toString() + " overdue"
+            todayCount > 0 -> todayCount.toString() + " due today"
+            else -> all.size.toString() + " open"
+        }
+        rv.setTextViewText(R.id.w_count, header)
 
         val open = Intent(context, MainActivity::class.java)
         val openPi = PendingIntent.getActivity(context, widgetId, open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)

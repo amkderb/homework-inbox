@@ -48,6 +48,9 @@
         <receiver
             android:name=".DigestReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".EveningReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

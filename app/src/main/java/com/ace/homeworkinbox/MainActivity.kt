@@ -109,6 +109,8 @@ fun HomeworkApp(
     var adding by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Task?>(null) }
     var prefill by remember { mutableStateOf<String?>(null) }
+    var bulkAdding by remember { mutableStateOf(false) }
+    var bulkPrefill by remember { mutableStateOf<String?>(null) }
 
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ -> }
     LaunchedEffect(Unit) {
@@ -120,9 +122,15 @@ fun HomeworkApp(
     }
     LaunchedEffect(initialShared) {
         if (!initialShared.isNullOrBlank()) {
-            prefill = initialShared
-            editing = null
-            adding = true
+            val lines = initialShared.lines().count { it.trim().isNotEmpty() }
+            if (lines >= 2) {
+                bulkPrefill = initialShared
+                bulkAdding = true
+            } else {
+                prefill = initialShared
+                editing = null
+                adding = true
+            }
             onSharedConsumed()
         }
     }
@@ -169,7 +177,11 @@ fun HomeworkApp(
                 }
             },
             bottomBar = {
-                BottomBar(tab, accent) { tab = it }
+                val nowMs = System.currentTimeMillis()
+                val todayBadge = state.tasks.count {
+                    !it.deleted && !it.done && it.dueAt != null && it.dueAt < addDays(startOfDay(nowMs), 1)
+                }
+                BottomBar(tab, accent, todayBadge) { tab = it }
             },
             floatingActionButton = {
                 if (tab != 2) {
@@ -194,13 +206,23 @@ fun HomeworkApp(
                     .fillMaxSize()
             ) {
                 if (tab == 0) {
-                    InboxScreen(state, accent) { t -> editing = t }
+                    InboxScreen(state, accent, onBulk = {
+                        bulkPrefill = null
+                        bulkAdding = true
+                    }) { t -> editing = t }
                 } else if (tab == 1) {
                     TodayScreen(state, accent) { t -> editing = t }
                 } else {
                     SettingsScreen(state, accent)
                 }
             }
+        }
+    }
+
+    if (bulkAdding) {
+        BulkAddDialog(state, accent, initial = bulkPrefill) {
+            bulkAdding = false
+            bulkPrefill = null
         }
     }
 
@@ -220,7 +242,7 @@ fun HomeworkApp(
 }
 
 @Composable
-fun BottomBar(tab: Int, accent: Color, onTab: (Int) -> Unit) {
+fun BottomBar(tab: Int, accent: Color, todayBadge: Int, onTab: (Int) -> Unit) {
     val labels = listOf("Inbox", "Today", "Settings")
     Row(
         modifier = Modifier
@@ -247,6 +269,14 @@ fun BottomBar(tab: Int, accent: Color, onTab: (Int) -> Unit) {
                     fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal,
                     fontSize = 14.sp
                 )
+                if (i == 1 && todayBadge > 0) {
+                    Text(
+                        " " + todayBadge.toString(),
+                        color = accent,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
             }
         }
     }

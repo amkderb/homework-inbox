@@ -65,7 +65,7 @@ fun fieldColors(accent: Color): TextFieldColors = OutlinedTextFieldDefaults.colo
 )
 
 @Composable
-fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
+fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Task) -> Unit) {
     val now = System.currentTimeMillis()
     var search by remember { mutableStateOf("") }
     var subjectFilter by remember { mutableStateOf<String?>(null) }
@@ -212,6 +212,10 @@ fun InboxScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                         Chip("Clear day", false, accent) { selectedDay = null }
                     }
                     Spacer(Modifier.weight(1f))
+                    if (!selectMode) {
+                        Chip("Paste list", false, accent) { onBulk() }
+                        Spacer(Modifier.width(6.dp))
+                    }
                     if (filtered.isNotEmpty() || selectMode) {
                         Chip(if (selectMode) "Cancel" else "Select", selectMode, accent) {
                             selectMode = !selectMode
@@ -376,6 +380,11 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     fontFamily = FontFamily.Serif
                 )
                 Text(dateLong(now), color = HWColors.Muted, fontSize = 13.sp)
+                val streak = streakDays(state.appContext, now)
+                if (streak >= 2) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(streak.toString() + "-day streak", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
                 Spacer(Modifier.height(10.dp))
                 Row {
                     StatPill(overdue.size.toString() + " overdue", HWColors.Red)
@@ -384,6 +393,7 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     Spacer(Modifier.width(8.dp))
                     StatPill(tomorrow.size.toString() + " tomorrow", HWColors.Muted)
                 }
+                ExamsCard(state.exams, accent, now)
                 val weekItems = state.tasks.filter {
                     !it.deleted && it.dueAt != null &&
                         startOfDay(it.dueAt) >= todayStart && startOfDay(it.dueAt) <= weekEnd

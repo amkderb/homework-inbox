@@ -20,6 +20,7 @@ object Reminders {
     const val ACTION_REMIND = "com.ace.homeworkinbox.ACTION_REMIND"
     const val ACTION_DONE = "com.ace.homeworkinbox.ACTION_DONE"
     const val ACTION_SNOOZE = "com.ace.homeworkinbox.ACTION_SNOOZE"
+    const val ACTION_TOMORROW = "com.ace.homeworkinbox.ACTION_TOMORROW"
 
     fun scheduleAll(context: Context, tasks: List<Task>) {
         val app = context.applicationContext
@@ -189,6 +190,25 @@ class ReminderReceiver : BroadcastReceiver() {
             Notifications.cancel(app, t.id)
             return
         }
+        if (act == Reminders.ACTION_TOMORROW) {
+            if (!t.deleted && !t.done) {
+                val now = System.currentTimeMillis()
+                val oldDue = t.dueAt
+                val tomorrow = addDays(startOfDay(now), 1)
+                val at = if (oldDue != null && !isAllDay(oldDue)) {
+                    val c = Calendar.getInstance()
+                    c.timeInMillis = oldDue
+                    setTimeOfDay(tomorrow, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+                } else {
+                    setTimeOfDay(tomorrow, 23, 59)
+                }
+                repo.upsert(t.copy(dueAt = at, updatedAt = now, dirty = true))
+                Reminders.scheduleAll(app, repo.all())
+                HomeWidget.updateAll(app)
+            }
+            Notifications.cancel(app, t.id)
+            return
+        }
         if (t.deleted || t.done) return
         Notifications.showTask(app, t, kind)
     }
@@ -204,6 +224,7 @@ class BootReceiver : BroadcastReceiver() {
                 val repo = TaskRepository(app)
                 Reminders.scheduleAll(app, repo.all())
                 DailyDigest.schedule(app)
+                EveningCheck.schedule(app)
                 HomeWidget.updateAll(app)
             } catch (e: Exception) {
             } finally {
@@ -260,6 +281,7 @@ object Notifications {
         val pi = PendingIntent.getActivity(context, t.id.hashCode(), open, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val donePi = Reminders.actionPending(context, t.id, kind, Reminders.ACTION_DONE, 1001)
         val snoozePi = Reminders.actionPending(context, t.id, kind, Reminders.ACTION_SNOOZE, 1002)
+        val tomorrowPi = Reminders.actionPending(context, t.id, kind, Reminders.ACTION_TOMORROW, 1003)
         val n = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_homework)
             .setContentTitle(title)
@@ -270,6 +292,7 @@ object Notifications {
             .setContentIntent(pi)
             .addAction(0, "Mark done", donePi)
             .addAction(0, "Snooze 1h", snoozePi)
+            .addAction(0, "Tomorrow", tomorrowPi)
             .build()
         try {
             NotificationManagerCompat.from(context).notify(t.id.hashCode(), n)

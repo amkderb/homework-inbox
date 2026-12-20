@@ -100,6 +100,13 @@ fun SettingsScreen(state: AppState, accent: Color) {
     var eve by remember { mutableStateOf(Prefs.eveMinutes(state.appContext)) }
     var morn by remember { mutableStateOf(Prefs.mornMinutes(state.appContext)) }
     var digestMin by remember { mutableStateOf(state.digestMinutes) }
+    var eveningMin by remember { mutableStateOf(state.eveningMinutes) }
+    var examName by remember { mutableStateOf("") }
+    var examSubject by remember { mutableStateOf("Other") }
+    var examAt by remember { mutableStateOf<Long?>(null) }
+    var examPicker by remember { mutableStateOf(false) }
+    var examErr by remember { mutableStateOf<String?>(null) }
+    val nowMs = System.currentTimeMillis()
     var newSubjectName by remember { mutableStateOf("") }
     var newSubjectColor by remember { mutableStateOf(SUBJECT_COLORS.first()) }
     var subjectError by remember { mutableStateOf<String?>(null) }
@@ -242,6 +249,38 @@ fun SettingsScreen(state: AppState, accent: Color) {
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Evening check", color = HWColors.Text, fontSize = 14.sp)
+                    Text("One look at what is still open today", color = HWColors.Muted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = state.eveningOn,
+                    onCheckedChange = { state.setEvening(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF0A0C12),
+                        checkedTrackColor = accent,
+                        uncheckedTrackColor = HWColors.Chip,
+                        uncheckedThumbColor = HWColors.Muted
+                    )
+                )
+            }
+            if (state.eveningOn) {
+                TimeRow(
+                    label = "Evening time",
+                    minutes = eveningMin,
+                    accent = accent,
+                    onMinus = {
+                        eveningMin = ((eveningMin - 30) % 1440 + 1440) % 1440
+                        state.setEveningTime(eveningMin)
+                    },
+                    onPlus = {
+                        eveningMin = (eveningMin + 30) % 1440
+                        state.setEveningTime(eveningMin)
+                    }
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { Notifications.showTest(state.appContext) }) {
                     Text("Send test reminder", color = accent, fontWeight = FontWeight.Bold)
                 }
@@ -376,6 +415,106 @@ fun SettingsScreen(state: AppState, accent: Color) {
                 ) {
                     Text("Apply", fontWeight = FontWeight.Bold)
                 }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        Card2 {
+            Text("Exams", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("Countdowns on the Today screen", color = HWColors.Muted, fontSize = 11.sp)
+            Spacer(Modifier.height(6.dp))
+            if (state.exams.isEmpty()) {
+                Text("No exams added yet", color = HWColors.Muted, fontSize = 12.sp)
+            } else {
+                for (e in state.exams) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(e.name, color = HWColors.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                e.subject + " \u00b7 " + dateLong(e.at) + " \u00b7 " + daysLeftLabel(e.at, nowMs),
+                                color = HWColors.Muted,
+                                fontSize = 11.sp
+                            )
+                        }
+                        Text(
+                            "\u2715",
+                            color = HWColors.Muted,
+                            fontSize = 14.sp,
+                            modifier = Modifier
+                                .clickable { state.removeExam(e.id) }
+                                .padding(6.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = examName,
+                onValueChange = { examName = it },
+                label = { Text("Exam name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors(accent)
+            )
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
+            ) {
+                for (s in state.subjects) {
+                    Chip(s.name, examSubject == s.name, accent) { examSubject = s.name }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = {
+                    examPicker = !examPicker
+                    if (examAt == null) examAt = setTimeOfDay(addDays(startOfDay(nowMs), 7), 23, 59)
+                }) {
+                    Text(if (examPicker) "Hide calendar" else "Pick date", color = accent, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    if (examAt == null) "No date" else dateLong(examAt!!),
+                    color = HWColors.Text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+            if (examPicker) {
+                MiniDatePicker(accent) { picked ->
+                    examAt = picked
+                    examPicker = false
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Button(
+                onClick = {
+                    if (examName.trim().isEmpty()) {
+                        examErr = "Give the exam a name"
+                    } else if (examAt == null) {
+                        examErr = "Pick a date"
+                    } else {
+                        examErr = null
+                        state.addExam(examName, examSubject, examAt!!)
+                        examName = ""
+                        examAt = null
+                        examPicker = false
+                    }
+                },
+                colors = btnColors,
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text("Add exam", fontWeight = FontWeight.Bold)
+            }
+            if (examErr != null) {
+                Text(examErr!!, color = HWColors.Red, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
             }
         }
         Spacer(Modifier.height(12.dp))

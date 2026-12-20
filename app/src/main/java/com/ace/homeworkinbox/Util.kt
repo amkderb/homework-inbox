@@ -285,3 +285,68 @@ fun deletePhotoFile(path: String?) {
     } catch (e: Exception) {
     }
 }
+
+fun dayStamp(millis: Long): String {
+    val c = Calendar.getInstance()
+    c.timeInMillis = millis
+    return String.format(Locale.US, "%04d-%02d-%02d", c.get(Calendar.YEAR), c.get(Calendar.MONTH) + 1, c.get(Calendar.DAY_OF_MONTH))
+}
+
+fun recordDoneDay(context: Context, millis: Long) {
+    val days = Prefs.doneDays(context).toMutableSet()
+    days.add(dayStamp(millis))
+    if (days.size > 400) {
+        val keep = days.sorted().takeLast(400).toSet()
+        days.clear()
+        days.addAll(keep)
+    }
+    Prefs.setDoneDays(context, days)
+}
+
+fun streakDays(context: Context, now: Long): Int {
+    val days = Prefs.doneDays(context)
+    if (days.isEmpty()) return 0
+    var cursor = startOfDay(now)
+    if (!days.contains(dayStamp(cursor))) {
+        cursor = addDays(cursor, -1)
+        if (!days.contains(dayStamp(cursor))) return 0
+    }
+    var n = 0
+    while (n < 400 && days.contains(dayStamp(cursor))) {
+        n++
+        cursor = addDays(cursor, -1)
+    }
+    return n
+}
+
+fun examsJson(list: List<Exam>): String {
+    val arr = org.json.JSONArray()
+    for (e in list) {
+        val o = org.json.JSONObject()
+        o.put("id", e.id)
+        o.put("name", e.name)
+        o.put("subject", e.subject)
+        o.put("at", e.at)
+        arr.put(o)
+    }
+    return arr.toString()
+}
+
+fun examsFromJson(raw: String?): List<Exam> {
+    if (raw.isNullOrBlank()) return emptyList()
+    val out = ArrayList<Exam>()
+    try {
+        val arr = org.json.JSONArray(raw)
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            val id = o.optString("id", "")
+            val name = o.optString("name", "").trim()
+            val at = o.optLong("at", 0L)
+            if (id.isNotEmpty() && name.isNotEmpty() && at > 0L) {
+                out.add(Exam(id, name, o.optString("subject", "Other"), at))
+            }
+        }
+    } catch (e: Exception) {
+    }
+    return out.sortedBy { it.at }
+}

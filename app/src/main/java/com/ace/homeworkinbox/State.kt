@@ -35,6 +35,9 @@ class AppState(context: Context) {
     var textScale by mutableStateOf(Prefs.textScale(appContext))
     var digestOn by mutableStateOf(Prefs.digestOn(appContext))
     var digestMinutes by mutableStateOf(Prefs.digestMinutes(appContext))
+    var eveningOn by mutableStateOf(Prefs.eveningOn(appContext))
+    var eveningMinutes by mutableStateOf(Prefs.eveningMinutes(appContext))
+    var exams by mutableStateOf(ExamStore.all(appContext))
     private var undoItems: List<Task> = emptyList()
     private var undoSpawnIds: List<String> = emptyList()
 
@@ -58,6 +61,7 @@ class AppState(context: Context) {
         load()
         syncNow(true)
         DailyDigest.schedule(appContext)
+        EveningCheck.schedule(appContext)
     }
 
     fun syncNow(silent: Boolean) {
@@ -159,6 +163,7 @@ class AppState(context: Context) {
         undoItems = listOf(t)
         undoSpawnIds = emptyList()
         if (!t.done) {
+            recordDoneDay(appContext, now)
             justTicked = justTicked + t.id
             val updated = t.copy(done = true, updatedAt = now, dirty = true)
             scope.launch {
@@ -204,6 +209,7 @@ class AppState(context: Context) {
         justTicked = emptySet()
         val targets = tasks.filter { ids.contains(it.id) && !it.done && !it.deleted }
         if (targets.isEmpty()) return
+        recordDoneDay(appContext, now)
         undoItems = targets
         undoSpawnIds = emptyList()
         tasks = tasks.map { cur ->
@@ -566,5 +572,71 @@ class AppState(context: Context) {
             }
             event = UiEvent("Reminder times saved", false)
         }
+    }
+
+    fun addMany(drafts: List<TaskDraft>) {
+        if (drafts.isEmpty()) return
+        val now = System.currentTimeMillis()
+        undoItems = emptyList()
+        undoSpawnIds = emptyList()
+        justTicked = emptySet()
+        val code = Prefs.syncCode(appContext)
+        val created = ArrayList<Task>()
+        for ((i, d) in drafts.withIndex()) {
+            created.add(
+                Task(
+                    id = UUID.randomUUID().toString(),
+                    title = d.title.trim(),
+                    subject = d.subject,
+                    dueAt = d.dueAt,
+                    note = "",
+                    done = false,
+                    priority = 1,
+                    updatedAt = now + i,
+                    deleted = false,
+                    source = null,
+                    photo = null,
+                    dirty = true,
+                    syncKey = code
+                )
+            )
+        }
+        tasks = tasks + created
+        event = UiEvent("Added " + created.size + (if (created.size == 1) " task" else " tasks"), false)
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                for (t in created) repo.upsert(t)
+            }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+        }
+    }
+
+    fun addExam(name: String, subject: String, at: Long) {
+        exams = ExamStore.add(appContext, name, subject, at)
+        event = UiEvent("Exam added", false)
+    }
+
+    fun removeExam(id: String) {
+        exams = ExamStore.remove(appContext, id)
+        event = UiEvent("Exam removed", false)
+    }
+
+    fun setEvening(on: Boolean) {
+        eveningOn = on
+        Prefs.setEveningOn(appContext, on)
+        EveningCheck.schedule(appContext)
+        event = UiEvent(if (on) "Evening check on" else "Evening check off", false)
+    }
+
+    fun setEveningTime(minutes: Int) {
+        val m = ((minutes % 1440) + 1440) % 1440
+        eveningMinutes = m
+        Prefs.setEveningMinutes(appContext, m)
+        EveningCheck.schedule(appContext)
     }
 }

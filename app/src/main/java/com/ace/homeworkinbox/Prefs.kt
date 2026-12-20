@@ -88,4 +88,24 @@ object Prefs {
     fun setTextScale(c: Context, v: Float) {
         sp(c).edit().putFloat("text_scale", v).apply()
     }
+
+    fun eveningOn(c: Context): Boolean = sp(c).getBoolean("evening_on", false)
+    fun setEveningOn(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean("evening_on", v).apply()
+    }
+
+    fun eveningMinutes(c: Context): Int = sp(c).getInt("evening_minutes", 1080)
+    fun setEveningMinutes(c: Context, v: Int) {
+        sp(c).edit().putInt("evening_minutes", v).apply()
+    }
+
+    fun exams(c: Context): String = sp(c).getString("exams", "") ?: ""
+    fun setExams(c: Context, v: String) {
+        sp(c).edit().putString("exams", v).apply()
+    }
+
+    fun doneDays(c: Context): Set<String> = sp(c).getStringSet("done_days", emptySet()) ?: emptySet()
+    fun setDoneDays(c: Context, v: Set<String>) {
+        sp(c).edit().putStringSet("done_days", v.toSet()).apply()
+    }
 }
