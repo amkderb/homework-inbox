@@ -108,4 +108,34 @@ object Prefs {
     fun setDoneDays(c: Context, v: Set<String>) {
         sp(c).edit().putStringSet("done_days", v.toSet()).apply()
     }
+
+    fun focusTaskId(c: Context): String = sp(c).getString("focus_task_id", "") ?: ""
+    fun setFocusTaskId(c: Context, v: String) {
+        sp(c).edit().putString("focus_task_id", v).apply()
+    }
+
+    fun focusTitle(c: Context): String = sp(c).getString("focus_title", "") ?: ""
+    fun setFocusTitle(c: Context, v: String) {
+        sp(c).edit().putString("focus_title", v).apply()
+    }
+
+    fun focusEndsAt(c: Context): Long = sp(c).getLong("focus_ends_at", 0L)
+    fun setFocusEndsAt(c: Context, v: Long) {
+        sp(c).edit().putLong("focus_ends_at", v).apply()
+    }
+
+    fun focusPausedMs(c: Context): Long = sp(c).getLong("focus_paused_ms", 0L)
+    fun setFocusPausedMs(c: Context, v: Long) {
+        sp(c).edit().putLong("focus_paused_ms", v).apply()
+    }
+
+    fun focusPlannedMs(c: Context): Long = sp(c).getLong("focus_planned_ms", 0L)
+    fun setFocusPlannedMs(c: Context, v: Long) {
+        sp(c).edit().putLong("focus_planned_ms", v).apply()
+    }
+
+    fun focusMinutes(c: Context): String = sp(c).getString("focus_minutes", "") ?: ""
+    fun setFocusMinutes(c: Context, v: String) {
+        sp(c).edit().putString("focus_minutes", v).apply()
+    }
 }

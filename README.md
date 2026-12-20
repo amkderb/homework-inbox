@@ -38,6 +38,15 @@ Supabase project so Pally can add and tick tasks directly.
 
 ## Version notes
 
+### 1.9
+- Quick add bar on the Inbox: type one line such as "Maths page 42 due tomorrow" and tap Add (or the keyboard Done key). The date phrase is detected, the subject guessed, and a live hint under the field shows what will be saved. Adds straight to the list without opening the sheet.
+- Focus timer: long-press a task, tap Focus 25 min, and a timer bar sits at the top of the app with Pause, Resume and Stop. When it reaches zero a notification says the session is done; minutes are logged per task and shown on the card ("25m focus").
+- Today shows Open by subject at a glance, up to five subjects with counts.
+- Daily summary and Evening check now include exams: "Exam today / Exam tomorrow" lines from the Exams list, and the notification fires for an exam day even with no homework.
+- Recently deleted in Settings: the last 20 deleted tasks can be restored with one tap (undo now survives longer than the snackbar).
+- Quick actions gained Move to next week.
+- Gauntlet checks quick add and the focus timer, and keeps the new shots (01b, 01c, 04d).
+
 ### 1.8
 - Bulk add: "Paste list" on the Inbox opens a sheet where one task per line is read at once (bullets and numbers stripped, date phrases like "due tomorrow" detected, subject guessed) with a preview and one Add button. Sharing a multi-line text into the app opens the same sheet prefilled.
 - Exams: add exams (name, subject, date from an in-app calendar) in Settings; the Today screen shows a countdown card with days left (red within 3 days, amber within 7).

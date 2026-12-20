@@ -109,6 +109,17 @@ class TaskRepository(context: Context) {
         return out
     }
 
+    fun deleted(): List<Task> {
+        val out = ArrayList<Task>()
+        helper.readableDatabase.rawQuery(
+            "SELECT * FROM tasks WHERE deleted = 1 ORDER BY updated_at DESC LIMIT 20",
+            null
+        ).use { c ->
+            while (c.moveToNext()) out.add(read(c))
+        }
+        return out
+    }
+
     fun allRaw(): List<Task> {
         val out = ArrayList<Task>()
         helper.readableDatabase.rawQuery("SELECT * FROM tasks", null).use { c ->

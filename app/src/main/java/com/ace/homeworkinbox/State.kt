@@ -38,6 +38,13 @@ class AppState(context: Context) {
     var eveningOn by mutableStateOf(Prefs.eveningOn(appContext))
     var eveningMinutes by mutableStateOf(Prefs.eveningMinutes(appContext))
     var exams by mutableStateOf(ExamStore.all(appContext))
+    var focusTaskId by mutableStateOf(Prefs.focusTaskId(appContext))
+    var focusTitle by mutableStateOf(Prefs.focusTitle(appContext))
+    var focusEndsAt by mutableStateOf(Prefs.focusEndsAt(appContext))
+    var focusPausedMs by mutableStateOf(Prefs.focusPausedMs(appContext))
+    var focusPlannedMs by mutableStateOf(Prefs.focusPlannedMs(appContext))
+    var focusMinutes by mutableStateOf(decodeFocusMinutes(Prefs.focusMinutes(appContext)))
+    var deletedTasks by mutableStateOf<List<Task>>(emptyList())
     private var undoItems: List<Task> = emptyList()
     private var undoSpawnIds: List<String> = emptyList()
 
@@ -49,11 +56,19 @@ class AppState(context: Context) {
     fun load() {
         scope.launch {
             val list = withContext(Dispatchers.IO) { repo.all() }
+            val del = withContext(Dispatchers.IO) { repo.deleted() }
             tasks = list
+            deletedTasks = del
             withContext(Dispatchers.IO) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
             }
+        }
+    }
+
+    fun refreshDeleted() {
+        scope.launch {
+            deletedTasks = withContext(Dispatchers.IO) { repo.deleted() }
         }
     }
 
@@ -255,7 +270,9 @@ class AppState(context: Context) {
                 }
             }
             val list = withContext(Dispatchers.IO) { repo.all() }
+            val del = withContext(Dispatchers.IO) { repo.deleted() }
             tasks = list
+            deletedTasks = del
             withContext(Dispatchers.IO) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
@@ -376,7 +393,9 @@ class AppState(context: Context) {
                 deletePhotoFile(t.photo)
             }
             val list = withContext(Dispatchers.IO) { repo.all() }
+            val del = withContext(Dispatchers.IO) { repo.deleted() }
             tasks = list
+            deletedTasks = del
             withContext(Dispatchers.IO) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
@@ -467,7 +486,9 @@ class AppState(context: Context) {
                 }
             }
             val list = withContext(Dispatchers.IO) { repo.all() }
+            val del = withContext(Dispatchers.IO) { repo.deleted() }
             tasks = list
+            deletedTasks = del
             withContext(Dispatchers.IO) {
                 Reminders.scheduleAll(appContext, list)
                 HomeWidget.updateAll(appContext)
@@ -638,5 +659,105 @@ class AppState(context: Context) {
         eveningMinutes = m
         Prefs.setEveningMinutes(appContext, m)
         EveningCheck.schedule(appContext)
+    }
+
+    fun quickAdd(raw: String) {
+        val s = raw.trim()
+        if (s.isEmpty()) return
+        val p = DateParser.parse(s)
+        val title = p.title.trim().ifEmpty { s }
+        val due = p.dueAt
+        addTask(title, guessSubject(title), due, "", 1, null)
+        val extra = if (due != null) " \u00b7 " + dueText(due, System.currentTimeMillis()) else ""
+        event = UiEvent("Added " + title.take(24) + extra, false)
+    }
+
+    fun startFocus(t: Task, minutes: Int = 25) {
+        val now = System.currentTimeMillis()
+        val planned = minutes * 60000L
+        focusTaskId = t.id
+        focusTitle = t.title
+        focusPlannedMs = planned
+        focusEndsAt = now + planned
+        focusPausedMs = 0L
+        Prefs.setFocusTaskId(appContext, focusTaskId)
+        Prefs.setFocusTitle(appContext, focusTitle)
+        Prefs.setFocusPlannedMs(appContext, planned)
+        Prefs.setFocusEndsAt(appContext, focusEndsAt)
+        Prefs.setFocusPausedMs(appContext, 0L)
+        event = UiEvent("Focus " + minutes + " min \u00b7 " + t.title.take(22), false)
+    }
+
+    fun pauseFocus() {
+        if (focusEndsAt <= 0L) return
+        val rem = (focusEndsAt - System.currentTimeMillis()).coerceAtLeast(0L)
+        focusEndsAt = 0L
+        focusPausedMs = rem
+        Prefs.setFocusEndsAt(appContext, 0L)
+        Prefs.setFocusPausedMs(appContext, rem)
+    }
+
+    fun resumeFocus() {
+        if (focusTaskId.isEmpty() || focusEndsAt > 0L) return
+        val rem = if (focusPausedMs > 0L) focusPausedMs else focusPlannedMs
+        focusEndsAt = System.currentTimeMillis() + rem
+        focusPausedMs = 0L
+        Prefs.setFocusEndsAt(appContext, focusEndsAt)
+        Prefs.setFocusPausedMs(appContext, 0L)
+    }
+
+    fun finishFocus(completed: Boolean) {
+        val id = focusTaskId
+        if (id.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val remaining = if (focusEndsAt > 0L) (focusEndsAt - now).coerceAtLeast(0L) else focusPausedMs
+        val elapsed = (focusPlannedMs - remaining).coerceAtLeast(0L)
+        val credited = if (completed) Math.round(focusPlannedMs / 60000.0).toInt() else Math.floor(elapsed / 60000.0).toInt()
+        val title = focusTitle
+        if (credited > 0) {
+            val updatedMap = focusMinutes + (id to ((focusMinutes[id] ?: 0) + credited))
+            focusMinutes = updatedMap
+            Prefs.setFocusMinutes(appContext, encodeFocusMinutes(updatedMap))
+        }
+        focusTaskId = ""
+        focusTitle = ""
+        focusEndsAt = 0L
+        focusPausedMs = 0L
+        focusPlannedMs = 0L
+        Prefs.setFocusTaskId(appContext, "")
+        Prefs.setFocusTitle(appContext, "")
+        Prefs.setFocusEndsAt(appContext, 0L)
+        Prefs.setFocusPausedMs(appContext, 0L)
+        Prefs.setFocusPlannedMs(appContext, 0L)
+        if (completed) {
+            showFocusDone(appContext, title, credited)
+            event = UiEvent("Focus done \u00b7 " + credited + " min", false)
+        } else if (credited > 0) {
+            event = UiEvent("Focus stopped \u00b7 " + credited + " min logged", false)
+        } else {
+            event = UiEvent("Focus stopped", false)
+        }
+    }
+
+    fun restoreTask(t: Task) {
+        val now = System.currentTimeMillis()
+        val restored = t.copy(deleted = false, updatedAt = now, dirty = true, syncKey = Prefs.syncCode(appContext))
+        undoItems = emptyList()
+        undoSpawnIds = emptyList()
+        justTicked = emptySet()
+        tasks = tasks.filter { it.id != t.id } + restored
+        deletedTasks = deletedTasks.filter { it.id != t.id }
+        scope.launch {
+            withContext(Dispatchers.IO) { repo.upsert(restored) }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            val del = withContext(Dispatchers.IO) { repo.deleted() }
+            tasks = list
+            deletedTasks = del
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+            event = UiEvent("Task restored", false)
+        }
     }
 }

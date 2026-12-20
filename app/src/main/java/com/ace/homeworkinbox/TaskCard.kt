@@ -56,6 +56,7 @@ fun TaskCard(
     accent: Color,
     now: Long,
     ticked: Boolean = false,
+    focusMin: Int = 0,
     selectionMode: Boolean = false,
     selected: Boolean = false,
     onClick: () -> Unit,
@@ -174,6 +175,15 @@ fun TaskCard(
                         color = if (overdue) HWColors.Red else HWColors.Muted,
                         fontSize = 12.sp,
                         fontWeight = if (overdue) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+                if (focusMin > 0) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = focusMin.toString() + "m focus",
+                        color = accent,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
                 if (t.repeat != "none") {

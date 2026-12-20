@@ -70,13 +70,20 @@ object EveningCheck {
         val open = repo.all().filter { !it.done && !it.deleted }
         val overdue = open.filter { it.dueAt != null && it.dueAt < now }.sortedBy { it.dueAt }
         val today = open.filter { it.dueAt != null && it.dueAt >= now && startOfDay(it.dueAt) == todayStart }.sortedBy { it.dueAt }
-        if (overdue.isEmpty() && today.isEmpty()) return
+        val exams = ExamStore.all(app)
+        val exToday = exams.filter { daysUntil(it.at, now) == 0 }
+        val exTomorrow = exams.filter { daysUntil(it.at, now) == 1 }
+        if (overdue.isEmpty() && today.isEmpty() && exToday.isEmpty() && exTomorrow.isEmpty()) return
         val title = when {
+            exToday.isNotEmpty() -> "Exam today: " + exToday[0].name
+            exTomorrow.isNotEmpty() && overdue.isEmpty() && today.isEmpty() -> "Exam tomorrow: " + exTomorrow[0].name
             overdue.isNotEmpty() && today.isEmpty() -> "Still overdue: " + overdue.size
             today.isNotEmpty() && overdue.isEmpty() -> "Still open today: " + today.size
             else -> "Still open: " + today.size + " today \u00b7 " + overdue.size + " overdue"
         }
         val lines = ArrayList<String>()
+        for (e in exToday) lines.add("Exam today: " + e.name + " (" + e.subject + ")")
+        for (e in exTomorrow) lines.add("Exam tomorrow: " + e.name + " (" + e.subject + ")")
         for (t in (overdue + today).take(4)) lines.add("\u2022 " + t.title + " (" + t.subject + ")")
         val extra = overdue.size + today.size - 4
         if (extra > 0) lines.add("+" + extra + " more")

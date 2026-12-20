@@ -139,6 +139,67 @@ if ! grep -q 'text="Priority"' "$OUT/ui-01-home.xml" || ! grep -q 'text="Subject
 fi
 echo "SORT CHIPS OK"
 
+# Quick add: one line on the home screen parses the date and adds straight away
+qfield=0
+for attempt in 1 2 3; do
+  dismiss_anr
+  if python3 .github/scripts/tap.py text "Quick add field"; then qfield=1; break; fi
+  sleep 1
+done
+if [ "$qfield" != "1" ]; then echo "QUICK ADD: field not found"; exit 1; fi
+qfocused=0
+for i in $(seq 1 10); do
+  dump ui-01b-quick-focus.xml
+  if field_focused "$OUT/ui-01b-quick-focus.xml" && adb shell dumpsys input_method | grep -q "mInputShown=true"; then qfocused=1; break; fi
+  sleep 1
+done
+if [ "$qfocused" != "1" ]; then
+  echo "QUICK ADD: keyboard did not open, tapping again"
+  adb shell input keyevent 4 || true
+  sleep 1
+  python3 .github/scripts/tap.py text "Quick add field" || true
+  sleep 3
+fi
+qtyped=0
+for attempt in 1 2 3 4; do
+  if [ "$attempt" != "1" ]; then
+    echo "QUICK TYPE retry $attempt"
+    python3 .github/scripts/tap.py text "Quick add field" || true
+    sleep 1
+    adb shell input keycombination 113 29 >/dev/null 2>&1 || true
+    sleep 0.4
+    adb shell "for i in \$(seq 1 70); do input keyevent 67; done" >/dev/null 2>&1 || true
+    sleep 0.4
+  fi
+  for part in "Science%sposter" "%sdue%stomorrow"; do
+    adb shell input text "$part"
+    sleep 0.7
+  done
+  sleep 1.0
+  dump ui-01b-quick-typed.xml
+  got=$(field_text "$OUT/ui-01b-quick-typed.xml")
+  if [ "$got" = "Science poster due tomorrow" ]; then qtyped=1; break; fi
+  echo "QUICK TYPE got: $got"
+done
+if [ "$qtyped" != "1" ]; then echo "QUICK ADD: typing failed"; exit 1; fi
+adb exec-out screencap -p > "$OUT/01b-quick-typed.png"
+python3 .github/scripts/tap.py text "Quick add task" || echo "quick add button not found"
+sleep 2
+if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4 || true; fi
+sleep 1
+adb exec-out screencap -p > "$OUT/01c-quick-added.png"
+dump ui-01c-quick-added.xml
+if ! grep -q 'text="Science poster"' "$OUT/ui-01c-quick-added.xml"; then
+  echo "QUICK ADD: task not added"
+  grep -o 'text="[^"]*"' "$OUT/ui-01c-quick-added.xml" | head -n 60
+  exit 1
+fi
+if grep -qi 'text="[^"]*due tomorrow[^"]*"' "$OUT/ui-01c-quick-added.xml"; then
+  echo "QUICK ADD: date phrase still in title"
+  exit 1
+fi
+echo "QUICK ADD OK"
+
 # Open the add sheet (retry if a slow start swallowed the tap)
 sheet=0
 for attempt in 1 2 3; do
@@ -316,7 +377,29 @@ if [ "$menu_ok" != "1" ]; then
   exit 1
 fi
 echo "QUICK MENU OK"
-adb shell input keyevent 4
+
+# Focus timer from the quick actions menu
+focused_ok=0
+for attempt in 1 2; do
+  python3 .github/scripts/tap.py text "Focus 25 min" || echo "focus row not found"
+  sleep 2
+  adb exec-out screencap -p > "$OUT/04d-focus-timer.png"
+  dump ui-04d-focus-timer.xml
+  if grep -q 'Focus timer' "$OUT/ui-04d-focus-timer.xml" && grep -q 'text="Stop"' "$OUT/ui-04d-focus-timer.xml"; then focused_ok=1; break; fi
+  echo "FOCUS TIMER retry $attempt"
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 1
+  rescue_app
+  python3 .github/scripts/tap.py longpress text "Maths workbook page 42" || true
+  sleep 2
+done
+if [ "$focused_ok" != "1" ]; then
+  echo "FOCUS TIMER: did not start"
+  grep -o 'text="[^"]*"' "$OUT/ui-04d-focus-timer.xml" | head -n 60
+  exit 1
+fi
+echo "FOCUS TIMER OK"
+python3 .github/scripts/tap.py text "Stop focus" || echo "stop focus not found"
 sleep 1
 
 # Tick it done

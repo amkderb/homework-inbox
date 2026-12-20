@@ -21,6 +21,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
@@ -38,6 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -175,6 +178,64 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                 }
                 WeekStrip(state.tasks, now, selectedDay, accent) { picked ->
                     selectedDay = if (selectedDay != null && startOfDay(selectedDay!!) == startOfDay(picked)) null else picked
+                }
+                var quick by remember { mutableStateOf("") }
+                val quickParsed = remember(quick) { if (quick.isBlank()) null else DateParser.parse(quick) }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = quick,
+                        onValueChange = { quick = it },
+                        singleLine = true,
+                        placeholder = { Text("Quick add: Maths page 42 due tomorrow", color = HWColors.Muted, fontSize = 13.sp) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { contentDescription = "Quick add field" },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = fieldColors(accent),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = {
+                            if (quick.isNotBlank()) {
+                                state.quickAdd(quick)
+                                quick = ""
+                            }
+                        })
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    val quickOn = quick.isNotBlank()
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (quickOn) accent else HWColors.Chip)
+                            .clickable(enabled = quickOn) {
+                                state.quickAdd(quick)
+                                quick = ""
+                            }
+                            .padding(horizontal = 12.dp, vertical = 13.dp)
+                            .semantics { contentDescription = "Quick add task" },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "Add",
+                            color = if (quickOn) Color(0xFF0A0C12) else HWColors.Muted,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+                if (quickParsed != null && quick.isNotBlank()) {
+                    val qt = quickParsed.title.trim().ifEmpty { quick.trim() }
+                    val det = guessSubject(qt) + (if (quickParsed.dueAt != null) " \u00b7 " + dueText(quickParsed.dueAt, now) else " \u00b7 no date")
+                    Text(
+                        det,
+                        color = accent,
+                        fontSize = 11.sp,
+                        modifier = Modifier.padding(start = 20.dp, top = 1.dp)
+                    )
                 }
                 OutlinedTextField(
                     value = search,
@@ -330,6 +391,7 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                     accent,
                     now,
                     ticked = state.justTicked.contains(t.id),
+                    focusMin = state.focusMinutes[t.id] ?: 0,
                     selectionMode = selectMode,
                     selected = selected.contains(t.id),
                     onClick = { onOpen(t) },
@@ -427,6 +489,30 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                         )
                     }
                 }
+                val bySubject = active.groupBy { it.subject }.map { it.key to it.value.size }.sortedByDescending { it.second }.take(5)
+                if (bySubject.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("Open by subject", color = HWColors.Muted, fontSize = 11.sp)
+                    Spacer(Modifier.height(4.dp))
+                    for ((subName, subCount) in bySubject) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                Modifier
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(subjectColor(subName))
+                            )
+                            Spacer(Modifier.width(7.dp))
+                            Text(subName, color = HWColors.Text, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text(subCount.toString(), color = HWColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
         if (sections.isEmpty()) {
@@ -450,7 +536,7 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                 }
             }
             items(sec.tasks, key = { "t-" + it.id }) { t ->
-                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) }, onCheckToggle = { i -> state.toggleChecklist(t, i) }, onLongPress = { actionTask = t })
+                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), focusMin = state.focusMinutes[t.id] ?: 0, onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) }, onCheckToggle = { i -> state.toggleChecklist(t, i) }, onLongPress = { actionTask = t })
             }
         }
     }

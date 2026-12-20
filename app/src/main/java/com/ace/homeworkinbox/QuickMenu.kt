@@ -64,12 +64,20 @@ fun TaskQuickMenu(state: AppState, task: Task, accent: Color, onEdit: (Task) -> 
                 onDismiss()
             }
             if (!task.done) {
+                MenuRow("Focus 25 min", accent) {
+                    state.startFocus(task)
+                    onDismiss()
+                }
                 MenuRow("Move to today", accent) {
                     state.moveManyToToday(setOf(task.id))
                     onDismiss()
                 }
                 MenuRow("Move to tomorrow", accent) {
                     state.moveManyToTomorrow(setOf(task.id))
+                    onDismiss()
+                }
+                MenuRow("Move to next week", accent) {
+                    state.moveManyToNextWeek(setOf(task.id))
                     onDismiss()
                 }
             }

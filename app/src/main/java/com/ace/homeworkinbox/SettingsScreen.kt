@@ -28,6 +28,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -112,6 +113,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
     var subjectError by remember { mutableStateOf<String?>(null) }
     var log by remember { mutableStateOf(ReminderLog.all(state.appContext)) }
     val btnColors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF0A0C12))
+    LaunchedEffect(Unit) { state.refreshDeleted() }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -667,6 +669,33 @@ fun SettingsScreen(state: AppState, accent: Color) {
                 Spacer(Modifier.width(8.dp))
                 TextButton(onClick = { importLauncher.launch("*/*") }) {
                     Text("Import backup", color = accent, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (state.deletedTasks.isNotEmpty()) {
+                Spacer(Modifier.height(8.dp))
+                Text("Recently deleted", color = HWColors.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                for (t in state.deletedTasks.take(5)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 1.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                t.title,
+                                color = HWColors.Text,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(t.subject, color = HWColors.Muted, fontSize = 11.sp)
+                        }
+                        TextButton(onClick = { state.restoreTask(t) }) {
+                            Text("Restore", color = accent, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }

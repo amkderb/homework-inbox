@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -200,20 +201,23 @@ fun HomeworkApp(
                 }
             }
         ) { pad ->
-            Box(
+            Column(
                 modifier = Modifier
                     .padding(pad)
                     .fillMaxSize()
             ) {
-                if (tab == 0) {
-                    InboxScreen(state, accent, onBulk = {
-                        bulkPrefill = null
-                        bulkAdding = true
-                    }) { t -> editing = t }
-                } else if (tab == 1) {
-                    TodayScreen(state, accent) { t -> editing = t }
-                } else {
-                    SettingsScreen(state, accent)
+                FocusBar(state, accent)
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    if (tab == 0) {
+                        InboxScreen(state, accent, onBulk = {
+                            bulkPrefill = null
+                            bulkAdding = true
+                        }) { t -> editing = t }
+                    } else if (tab == 1) {
+                        TodayScreen(state, accent) { t -> editing = t }
+                    } else {
+                        SettingsScreen(state, accent)
+                    }
                 }
             }
         }
