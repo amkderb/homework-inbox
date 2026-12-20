@@ -1,0 +1,37 @@
+name: Fix 2.0 Stats
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: write
+jobs:
+  fix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Patch Stats.kt and start the build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 - <<'PY'
+          p = 'app/src/main/java/com/ace/homeworkinbox/Stats.kt'
+          s = open(p).read()
+          s = s.replace('fun StatBox(label: String, value: String, color: Color) {', 'fun StatBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {')
+          s = s.replace('        modifier = Modifier\n            .weight(1f)\n            .clip(RoundedCornerShape(14.dp))', '        modifier = modifier\n            .clip(RoundedCornerShape(14.dp))')
+          s = s.replace('StatBox("Done today", doneToday.toString(), accent)', 'StatBox("Done today", doneToday.toString(), accent, Modifier.weight(1f))')
+          s = s.replace('StatBox("Focus today", focusToday.toString() + "m", accent)', 'StatBox("Focus today", focusToday.toString() + "m", accent, Modifier.weight(1f))')
+          s = s.replace('StatBox("Streak", streak.toString() + "d", HWColors.Amber)', 'StatBox("Streak", streak.toString() + "d", HWColors.Amber, Modifier.weight(1f))')
+          open(p, 'w').write(s)
+          PY
+          grep -q 'modifier: Modifier = Modifier' app/src/main/java/com/ace/homeworkinbox/Stats.kt
+          grep -q 'Modifier.weight(1f))' app/src/main/java/com/ace/homeworkinbox/Stats.kt
+          git rm -f .github/workflows/fix20.yml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Fix Stats stat box weight compile error"
+          git push origin HEAD:main
+          gh workflow run build.yml -R "${{ github.repository }}" --ref main
