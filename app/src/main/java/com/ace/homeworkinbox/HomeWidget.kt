@@ -29,7 +29,7 @@ class HomeworkWidgetProvider : AppWidgetProvider() {
                         val t = repo.findById(taskId)
                         if (t != null) {
                             val now = System.currentTimeMillis()
-                            recordDoneDay(app, now)
+                            recordDoneNow(app, now)
                             repo.upsert(t.copy(done = true, updatedAt = now, dirty = true))
                             spawnNextCopy(repo, t, now)
                             Notifications.cancel(app, t.id)

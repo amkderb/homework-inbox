@@ -13,6 +13,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -26,6 +30,15 @@ import androidx.compose.ui.window.Dialog
 @Composable
 fun TaskQuickMenu(state: AppState, task: Task, accent: Color, onEdit: (Task) -> Unit, onDismiss: () -> Unit) {
     val context = LocalContext.current
+    var pickDate by remember { mutableStateOf(false) }
+    if (pickDate) {
+        CalendarDialog(accent, task.dueAt ?: System.currentTimeMillis(), onDismiss = { pickDate = false }) { picked ->
+            state.moveTaskToDay(task, picked)
+            pickDate = false
+            onDismiss()
+        }
+        return
+    }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
@@ -67,6 +80,21 @@ fun TaskQuickMenu(state: AppState, task: Task, accent: Color, onEdit: (Task) -> 
                 MenuRow("Focus 25 min", accent) {
                     state.startFocus(task)
                     onDismiss()
+                }
+                MenuRow("Focus 15 min", accent) {
+                    state.startFocus(task, 15)
+                    onDismiss()
+                }
+                MenuRow("Focus 45 min", accent) {
+                    state.startFocus(task, 45)
+                    onDismiss()
+                }
+                MenuRow("Focus 60 min", accent) {
+                    state.startFocus(task, 60)
+                    onDismiss()
+                }
+                MenuRow("Move to date\u2026", accent) {
+                    pickDate = true
                 }
                 MenuRow("Move to today", accent) {
                     state.moveManyToToday(setOf(task.id))

@@ -211,6 +211,14 @@ fun TaskCard(
                     Text("LOW", color = HWColors.Muted, fontSize = 11.sp)
                 }
             }
+            if (t.done) {
+                Spacer(Modifier.height(3.dp))
+                Text(
+                    text = "Done " + dayLabel(t.updatedAt, now),
+                    color = HWColors.Muted,
+                    fontSize = 11.sp
+                )
+            }
             if (t.note.isNotBlank()) {
                 Spacer(Modifier.height(3.dp))
                 Text(

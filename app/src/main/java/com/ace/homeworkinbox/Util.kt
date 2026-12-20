@@ -196,6 +196,34 @@ fun shareTaskText(context: Context, t: Task) {
     }
 }
 
+data class QuickParse(val title: String, val subject: String, val dueAt: Long?, val priority: Int)
+
+fun parseQuickText(raw: String, now: Long = System.currentTimeMillis()): QuickParse {
+    var text = raw.trim()
+    var tagged: String? = null
+    val tag = Regex("#([\\p{L}][\\p{L}\\p{N}_-]*)").find(text)
+    if (tag != null) {
+        val key = tag.groupValues[1].lowercase(Locale.getDefault()).replace("_", "").replace("-", "")
+        val hit = SubjectStore.all().firstOrNull {
+            val n = it.name.lowercase(Locale.getDefault()).replace(" ", "")
+            n == key || (key.length >= 3 && n.startsWith(key))
+        }
+        if (hit != null) {
+            tagged = hit.name
+            text = text.removeRange(tag.range)
+        }
+    }
+    var priority = 1
+    val bang = Regex("(^|\\s)!!(?=\\s|$)")
+    if (bang.containsMatchIn(text)) {
+        priority = 2
+        text = bang.replace(text, " ")
+    }
+    val p = DateParser.parse(text.trim(), now)
+    val title = p.title.trim().ifEmpty { raw.trim() }
+    return QuickParse(title, tagged ?: guessSubject(title), p.dueAt, priority)
+}
+
 fun reminderSummary(mode: String, at: Long?): String = when (mode) {
     "off" -> "No reminder for this task"
     "before30" -> "Reminds 30 minutes before"

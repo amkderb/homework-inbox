@@ -38,6 +38,15 @@ Supabase project so Pally can add and tick tasks directly.
 
 ## Version notes
 
+### 2.0
+- Stats tab: today's done count and focus minutes, the current streak, a 7-day bar chart of homework ticked done, focus minutes this week and today, best streak, open tasks by subject with bars, and totals (open, done this week, done all time). Recorded from now on, and past done tasks count on the chart from their last-updated date.
+- Focus timer gain durations in the Quick actions menu: 15, 25, 45 and 60 minutes; focus minutes are also totalled per day ("25 min focus today" on Today).
+- Exam reminders: a notification at 20:00 the evening before and 07:00 the morning of each exam in the Exams list, with a switch in Settings, Reminders. Tapping it opens the Today tab.
+- Quick add understands a subject tag (#maths, #english, ...) and high priority (!!), both stripped from the title; the live hint under the field shows the subject, date and high.
+- Quick actions gained Move to date with the in-app calendar, and the focus durations above.
+- Tonight's/done tasks in the archive show the day they were finished ("Done 20 Dec").
+- Version 2.0 / versionCode 11.
+
 ### 1.9
 - Quick add bar on the Inbox: type one line such as "Maths page 42 due tomorrow" and tap Add (or the keyboard Done key). The date phrase is detected, the subject guessed, and a live hint under the field shows what will be saved. Adds straight to the list without opening the sheet.
 - Focus timer: long-press a task, tap Focus 25 min, and a timer bar sits at the top of the app with Pause, Resume and Stop. When it reaches zero a notification says the session is done; minutes are logged per task and shown on the card ("25m focus").

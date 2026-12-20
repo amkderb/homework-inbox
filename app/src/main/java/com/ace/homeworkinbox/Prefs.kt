@@ -138,4 +138,29 @@ object Prefs {
     fun setFocusMinutes(c: Context, v: String) {
         sp(c).edit().putString("focus_minutes", v).apply()
     }
+
+    fun doneCounts(c: Context): String = sp(c).getString("done_counts", "") ?: ""
+    fun setDoneCounts(c: Context, v: String) {
+        sp(c).edit().putString("done_counts", v).apply()
+    }
+
+    fun totalDone(c: Context): Int = sp(c).getInt("total_done", 0)
+    fun setTotalDone(c: Context, v: Int) {
+        sp(c).edit().putInt("total_done", v).apply()
+    }
+
+    fun bestStreak(c: Context): Int = sp(c).getInt("best_streak", 0)
+    fun setBestStreak(c: Context, v: Int) {
+        sp(c).edit().putInt("best_streak", v).apply()
+    }
+
+    fun focusByDay(c: Context): String = sp(c).getString("focus_by_day", "") ?: ""
+    fun setFocusByDay(c: Context, v: String) {
+        sp(c).edit().putString("focus_by_day", v).apply()
+    }
+
+    fun examReminders(c: Context): Boolean = sp(c).getBoolean("exam_reminders", true)
+    fun setExamReminders(c: Context, v: Boolean) {
+        sp(c).edit().putBoolean("exam_reminders", v).apply()
+    }
 }

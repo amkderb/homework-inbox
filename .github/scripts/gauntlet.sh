@@ -484,6 +484,22 @@ sleep 2
 adb exec-out screencap -p > "$OUT/09-inbox-again.png"
 dump ui-09-inbox-again.xml
 
+# Stats tab: the new 2.0 progress screen opens with its cards
+rescue_app
+python3 .github/scripts/tap.py text "Stats tab" || echo "stats tab not found"
+sleep 2
+adb exec-out screencap -p > "$OUT/13-stats.png"
+dump ui-13-stats.xml
+if ! grep -q 'text="Best streak"' "$OUT/ui-13-stats.xml"; then
+  echo "STATS: stats screen did not open"
+  grep -o 'text="[^"]*"' "$OUT/ui-13-stats.xml" | head -n 40
+  exit 1
+fi
+echo "STATS TAB OK"
+rescue_app
+python3 .github/scripts/tap.py text "Inbox tab" || echo "inbox tab not found"
+sleep 1
+
 # App shortcuts: Today and New task deep links
 adb shell am start -a android.intent.action.VIEW -n com.ace.homeworkinbox/.MainActivity --es shortcut today
 sleep 3

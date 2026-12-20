@@ -283,6 +283,23 @@ fun SettingsScreen(state: AppState, accent: Color) {
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Exam reminders", color = HWColors.Text, fontSize = 14.sp)
+                    Text("Evening before at 20:00 and morning of at 07:00", color = HWColors.Muted, fontSize = 11.sp)
+                }
+                Switch(
+                    checked = state.examRemindersOn,
+                    onCheckedChange = { state.setExamReminders(it) },
+                    colors = SwitchDefaults.colors(
+                        checkedThumbColor = Color(0xFF0A0C12),
+                        checkedTrackColor = accent,
+                        uncheckedTrackColor = HWColors.Chip,
+                        uncheckedThumbColor = HWColors.Muted
+                    )
+                )
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { Notifications.showTest(state.appContext) }) {
                     Text("Send test reminder", color = accent, fontWeight = FontWeight.Bold)
                 }

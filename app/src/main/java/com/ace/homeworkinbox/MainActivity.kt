@@ -185,7 +185,7 @@ fun HomeworkApp(
                 BottomBar(tab, accent, todayBadge) { tab = it }
             },
             floatingActionButton = {
-                if (tab != 2) {
+                if (tab != 3) {
                     FloatingActionButton(
                         onClick = {
                             editing = null
@@ -215,6 +215,8 @@ fun HomeworkApp(
                         }) { t -> editing = t }
                     } else if (tab == 1) {
                         TodayScreen(state, accent) { t -> editing = t }
+                    } else if (tab == 2) {
+                        StatsScreen(state, accent)
                     } else {
                         SettingsScreen(state, accent)
                     }
@@ -247,7 +249,7 @@ fun HomeworkApp(
 
 @Composable
 fun BottomBar(tab: Int, accent: Color, todayBadge: Int, onTab: (Int) -> Unit) {
-    val labels = listOf("Inbox", "Today", "Settings")
+    val labels = listOf("Inbox", "Today", "Stats", "Settings")
     Row(
         modifier = Modifier
             .fillMaxWidth()

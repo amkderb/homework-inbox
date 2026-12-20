@@ -45,6 +45,8 @@ class AppState(context: Context) {
     var focusPlannedMs by mutableStateOf(Prefs.focusPlannedMs(appContext))
     var focusMinutes by mutableStateOf(decodeFocusMinutes(Prefs.focusMinutes(appContext)))
     var deletedTasks by mutableStateOf<List<Task>>(emptyList())
+    var statsKey by mutableStateOf(0)
+    var examRemindersOn by mutableStateOf(Prefs.examReminders(appContext))
     private var undoItems: List<Task> = emptyList()
     private var undoSpawnIds: List<String> = emptyList()
 
@@ -77,6 +79,7 @@ class AppState(context: Context) {
         syncNow(true)
         DailyDigest.schedule(appContext)
         EveningCheck.schedule(appContext)
+        ExamReminders.scheduleAll(appContext, exams)
     }
 
     fun syncNow(silent: Boolean) {
@@ -178,7 +181,8 @@ class AppState(context: Context) {
         undoItems = listOf(t)
         undoSpawnIds = emptyList()
         if (!t.done) {
-            recordDoneDay(appContext, now)
+            recordDoneNow(appContext, now)
+            statsKey++
             justTicked = justTicked + t.id
             val updated = t.copy(done = true, updatedAt = now, dirty = true)
             scope.launch {
@@ -224,7 +228,8 @@ class AppState(context: Context) {
         justTicked = emptySet()
         val targets = tasks.filter { ids.contains(it.id) && !it.done && !it.deleted }
         if (targets.isEmpty()) return
-        recordDoneDay(appContext, now)
+        recordDoneNow(appContext, now, targets.size)
+        statsKey++
         undoItems = targets
         undoSpawnIds = emptyList()
         tasks = tasks.map { cur ->
@@ -639,12 +644,21 @@ class AppState(context: Context) {
 
     fun addExam(name: String, subject: String, at: Long) {
         exams = ExamStore.add(appContext, name, subject, at)
+        ExamReminders.scheduleAll(appContext, exams)
         event = UiEvent("Exam added", false)
     }
 
     fun removeExam(id: String) {
         exams = ExamStore.remove(appContext, id)
+        ExamReminders.scheduleAll(appContext, exams)
         event = UiEvent("Exam removed", false)
+    }
+
+    fun setExamReminders(on: Boolean) {
+        examRemindersOn = on
+        Prefs.setExamReminders(appContext, on)
+        ExamReminders.scheduleAll(appContext, exams)
+        event = UiEvent(if (on) "Exam reminders on" else "Exam reminders off", false)
     }
 
     fun setEvening(on: Boolean) {
@@ -664,12 +678,41 @@ class AppState(context: Context) {
     fun quickAdd(raw: String) {
         val s = raw.trim()
         if (s.isEmpty()) return
-        val p = DateParser.parse(s)
+        val p = parseQuickText(s)
         val title = p.title.trim().ifEmpty { s }
         val due = p.dueAt
-        addTask(title, guessSubject(title), due, "", 1, null)
-        val extra = if (due != null) " \u00b7 " + dueText(due, System.currentTimeMillis()) else ""
+        addTask(title, p.subject, due, "", p.priority, null)
+        val extra = (if (due != null) " \u00b7 " + dueText(due, System.currentTimeMillis()) else "") + (if (p.priority >= 2) " \u00b7 high" else "")
         event = UiEvent("Added " + title.take(24) + extra, false)
+    }
+
+    fun moveTaskToDay(t: Task, dayStart: Long) {
+        val now = System.currentTimeMillis()
+        val oldDue = t.dueAt
+        val base = startOfDay(dayStart)
+        val at = if (oldDue != null && !isAllDay(oldDue)) {
+            val c = Calendar.getInstance()
+            c.timeInMillis = oldDue
+            val same = setTimeOfDay(base, c.get(Calendar.HOUR_OF_DAY), c.get(Calendar.MINUTE))
+            if (same <= now) setTimeOfDay(base, 23, 59) else same
+        } else {
+            setTimeOfDay(base, 23, 59)
+        }
+        undoItems = listOf(t)
+        undoSpawnIds = emptyList()
+        justTicked = emptySet()
+        val updated = t.copy(dueAt = at, updatedAt = now, dirty = true)
+        tasks = tasks.map { if (it.id == updated.id) updated else it }
+        scope.launch {
+            withContext(Dispatchers.IO) { repo.upsert(updated) }
+            val list = withContext(Dispatchers.IO) { repo.all() }
+            tasks = list
+            withContext(Dispatchers.IO) {
+                Reminders.scheduleAll(appContext, list)
+                HomeWidget.updateAll(appContext)
+            }
+            event = UiEvent("Moved to " + dayLabel(at, now), true)
+        }
     }
 
     fun startFocus(t: Task, minutes: Int = 25) {
@@ -716,9 +759,11 @@ class AppState(context: Context) {
         val title = focusTitle
         if (credited > 0) {
             val updatedMap = focusMinutes + (id to ((focusMinutes[id] ?: 0) + credited))
-            focusMinutes = updatedMap
             Prefs.setFocusMinutes(appContext, encodeFocusMinutes(updatedMap))
+            bumpFocusDay(appContext, now, credited)
+            focusMinutes = updatedMap
         }
+        statsKey++
         focusTaskId = ""
         focusTitle = ""
         focusEndsAt = 0L

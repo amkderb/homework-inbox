@@ -180,7 +180,7 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                     selectedDay = if (selectedDay != null && startOfDay(selectedDay!!) == startOfDay(picked)) null else picked
                 }
                 var quick by remember { mutableStateOf("") }
-                val quickParsed = remember(quick) { if (quick.isBlank()) null else DateParser.parse(quick) }
+                val quickParsed = remember(quick) { if (quick.isBlank()) null else parseQuickText(quick) }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -228,8 +228,7 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                     }
                 }
                 if (quickParsed != null && quick.isNotBlank()) {
-                    val qt = quickParsed.title.trim().ifEmpty { quick.trim() }
-                    val det = guessSubject(qt) + (if (quickParsed.dueAt != null) " \u00b7 " + dueText(quickParsed.dueAt, now) else " \u00b7 no date")
+                    val det = quickParsed.subject + (if (quickParsed.dueAt != null) " \u00b7 " + dueText(quickParsed.dueAt, now) else " \u00b7 no date") + (if (quickParsed.priority >= 2) " \u00b7 high" else "")
                     Text(
                         det,
                         color = accent,
@@ -443,9 +442,14 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                 )
                 Text(dateLong(now), color = HWColors.Muted, fontSize = 13.sp)
                 val streak = streakDays(state.appContext, now)
-                if (streak >= 2) {
+                val focusStatKey = state.statsKey
+                val focusTodayMin = focusDayMap(state.appContext)[dayStamp(now)] ?: 0
+                if (streak >= 2 || focusTodayMin > 0) {
                     Spacer(Modifier.height(2.dp))
-                    Text(streak.toString() + "-day streak", color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    val parts = ArrayList<String>()
+                    if (streak >= 2) parts.add(streak.toString() + "-day streak")
+                    if (focusTodayMin > 0) parts.add(focusTodayMin.toString() + " min focus today")
+                    Text(parts.joinToString(" \u00b7 "), color = accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 Row {

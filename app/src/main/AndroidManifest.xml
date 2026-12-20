@@ -51,6 +51,9 @@
         <receiver
             android:name=".EveningReceiver"
             android:exported="false" />
+        <receiver
+            android:name=".ExamReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"
