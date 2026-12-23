@@ -1,9 +1,15 @@
 package com.ace.homeworkinbox
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,13 +41,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +75,43 @@ fun fieldColors(accent: Color): TextFieldColors = OutlinedTextFieldDefaults.colo
     unfocusedPlaceholderColor = HWColors.Muted
 )
 
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun HwLogo(accent: Color, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val inter = remember { MutableInteractionSource() }
+    val sc = pressScale(inter)
+    Box(
+        modifier = modifier
+            .scaled(sc)
+            .clip(RoundedCornerShape(12.dp))
+            .background(accent)
+            .combinedClickable(
+                interactionSource = inter,
+                indication = null,
+                onClick = { EggHub.logoTap(ctx) },
+                onLongClick = { EggHub.logoLong(ctx) }
+            )
+            .semantics { contentDescription = "Homework Inbox logo" },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize().padding(9.dp)) {
+            val w = size.width
+            val h = size.height
+            val ink = Color(0xFF0A0C12)
+            val cap = StrokeCap.Round
+            val lw = 2.4.dp.toPx()
+            drawLine(ink, Offset(w * 0.12f, h * 0.22f), Offset(w * 0.88f, h * 0.22f), strokeWidth = lw, cap = cap)
+            drawLine(ink, Offset(w * 0.12f, h * 0.46f), Offset(w * 0.70f, h * 0.46f), strokeWidth = lw, cap = cap)
+            drawLine(ink, Offset(w * 0.12f, h * 0.70f), Offset(w * 0.46f, h * 0.70f), strokeWidth = lw, cap = cap)
+            drawCircle(Color(0xFFEEF1F8), radius = w * 0.20f, center = Offset(w * 0.76f, h * 0.74f))
+            drawLine(ink, Offset(w * 0.64f, h * 0.74f), Offset(w * 0.73f, h * 0.84f), strokeWidth = lw, cap = cap)
+            drawLine(ink, Offset(w * 0.73f, h * 0.84f), Offset(w * 0.89f, h * 0.63f), strokeWidth = lw, cap = cap)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Task) -> Unit) {
     val now = System.currentTimeMillis()
@@ -79,6 +124,9 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
     val context = LocalContext.current
     var sortMode by remember { mutableStateOf(Prefs.sortMode(context)) }
     var actionTask by remember { mutableStateOf<Task?>(null) }
+    val eggRev = EggFx.rev
+    val eggHint = remember(eggRev, dayStamp(now)) { EggStore.todayHint(context, now) }
+    val eggFound = remember(eggRev) { EggStore.foundCount(context) }
 
     val active = state.tasks.filter { !it.deleted }
     val base = if (archive) active.filter { it.done } else active.filter { !it.done }
@@ -139,13 +187,19 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                         .padding(start = 16.dp, end = 12.dp, top = 14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    HwLogo(accent, Modifier.size(42.dp))
+                    Spacer(Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             "Homework Inbox",
                             color = HWColors.Text,
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Bold,
-                            fontFamily = FontFamily.Serif
+                            fontFamily = FontFamily.Serif,
+                            modifier = Modifier.combinedClickable(
+                                onClick = { EggHub.titleTap(context) },
+                                onLongClick = { EggHub.titleLong(context) }
+                            )
                         )
                         val sub = when {
                             state.syncing -> "Syncing\u2026"
@@ -157,8 +211,24 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                             color = if (state.syncOk == false) HWColors.Red else HWColors.Muted,
                             fontSize = 12.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.combinedClickable(
+                                onClick = { EggHub.subtitleTap(context) },
+                                onLongClick = null
+                            )
                         )
+                        if (eggFound > 0) {
+                            Text(
+                                "EGGS " + eggFound + "/" + EggCatalog.TOTAL,
+                                color = accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { EggHub.counterTap(context) }
+                                    .padding(vertical = 2.dp)
+                            )
+                        }
                     }
                     if (state.syncing) {
                         Text("Syncing\u2026", color = accent, fontSize = 12.sp)
@@ -170,17 +240,62 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .clickable { state.syncNow(false) }
+                                .combinedClickable(
+                                    onClick = {
+                                        EggHub.syncTap(context)
+                                        state.syncNow(false)
+                                    },
+                                    onLongClick = { EggHub.syncLong(context) }
+                                )
                                 .padding(8.dp)
                                 .semantics { contentDescription = "Sync now" }
                         )
                     }
                 }
+                if (eggHint != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(HWColors.Card)
+                            .border(1.dp, HWColors.Border, RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClick = { EggHub.hintTap(context) },
+                                onLongClick = { EggHub.hintLong(context) }
+                            )
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .clip(CircleShape)
+                                .background(accent.copy(alpha = 0.18f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("?", color = accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Today's hint", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(eggHint.hint, color = HWColors.Text, fontSize = 12.sp)
+                        }
+                        Text(eggFound.toString() + "/" + EggCatalog.TOTAL, color = HWColors.Muted, fontSize = 10.sp)
+                    }
+                }
                 WeekStrip(state.tasks, now, selectedDay, accent) { picked ->
+                    EggHub.weekTap(context)
                     selectedDay = if (selectedDay != null && startOfDay(selectedDay!!) == startOfDay(picked)) null else picked
                 }
                 var quick by remember { mutableStateOf("") }
                 val quickParsed = remember(quick) { if (quick.isBlank()) null else parseQuickText(quick) }
+                fun submitQuick() {
+                    if (quick.isNotBlank()) {
+                        if (!EggHub.quickWord(context, quick)) state.quickAdd(quick)
+                        quick = ""
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -198,22 +313,19 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                         shape = RoundedCornerShape(12.dp),
                         colors = fieldColors(accent),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        keyboardActions = KeyboardActions(onDone = {
-                            if (quick.isNotBlank()) {
-                                state.quickAdd(quick)
-                                quick = ""
-                            }
-                        })
+                        keyboardActions = KeyboardActions(onDone = { submitQuick() })
                     )
                     Spacer(Modifier.width(6.dp))
                     val quickOn = quick.isNotBlank()
+                    val addInter = remember { MutableInteractionSource() }
+                    val addScale = pressScale(addInter)
                     Box(
                         modifier = Modifier
+                            .scaled(addScale)
                             .clip(RoundedCornerShape(12.dp))
                             .background(if (quickOn) accent else HWColors.Chip)
-                            .clickable(enabled = quickOn) {
-                                state.quickAdd(quick)
-                                quick = ""
+                            .clickable(interactionSource = addInter, indication = null, enabled = quickOn) {
+                                submitQuick()
                             }
                             .padding(horizontal = 12.dp, vertical = 13.dp)
                             .semantics { contentDescription = "Quick add task" },
@@ -238,7 +350,10 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                 }
                 OutlinedTextField(
                     value = search,
-                    onValueChange = { search = it },
+                    onValueChange = {
+                        search = it
+                        EggHub.searchWord(context, it)
+                    },
                     singleLine = true,
                     placeholder = { Text(if (archive) "Search archive" else "Search tasks", color = HWColors.Muted) },
                     trailingIcon = { if (search.isNotEmpty()) Text("\u2715", color = HWColors.Muted, fontSize = 14.sp, modifier = Modifier.clickable { search = "" }.padding(8.dp)) },
@@ -358,7 +473,13 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                     Text(
                         if (archive) "Nothing in the archive yet" else "No tasks here",
                         color = HWColors.Muted,
-                        fontSize = 15.sp
+                        fontSize = 15.sp,
+                        modifier = Modifier.combinedClickable(
+                            onClick = {
+                                if (archive) EggHub.emptyArchive(context) else EggHub.emptyInbox(context)
+                            },
+                            onLongClick = null
+                        )
                     )
                     if (!archive) {
                         if (q.isNotEmpty()) {
@@ -368,7 +489,15 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                             }
                         } else {
                             Spacer(Modifier.height(6.dp))
-                            Text("Tap + to add your first one", color = HWColors.Muted, fontSize = 13.sp)
+                            Text(
+                                "Tap + to add your first one",
+                                color = HWColors.Muted,
+                                fontSize = 13.sp,
+                                modifier = Modifier.combinedClickable(
+                                    onClick = { EggHub.emptyTap(context) },
+                                    onLongClick = null
+                                )
+                            )
                         }
                     }
                 }
@@ -385,22 +514,24 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                 }
             }
             items(sec.tasks, key = { it.id }) { t ->
-                TaskCard(
-                    t,
-                    accent,
-                    now,
-                    ticked = state.justTicked.contains(t.id),
-                    focusMin = state.focusMinutes[t.id] ?: 0,
-                    selectionMode = selectMode,
-                    selected = selected.contains(t.id),
-                    onClick = { onOpen(t) },
-                    onSelectToggle = {
-                        selected = if (selected.contains(t.id)) selected - t.id else selected + t.id
-                    },
-                    onToggle = { state.toggleDone(t) },
-                    onCheckToggle = { i -> state.toggleChecklist(t, i) },
-                    onLongPress = { actionTask = t }
-                )
+                Appear {
+                    TaskCard(
+                        t,
+                        accent,
+                        now,
+                        ticked = state.justTicked.contains(t.id),
+                        focusMin = state.focusMinutes[t.id] ?: 0,
+                        selectionMode = selectMode,
+                        selected = selected.contains(t.id),
+                        onClick = { onOpen(t) },
+                        onSelectToggle = {
+                            selected = if (selected.contains(t.id)) selected - t.id else selected + t.id
+                        },
+                        onToggle = { state.toggleDone(t) },
+                        onCheckToggle = { i -> state.toggleChecklist(t, i) },
+                        onLongPress = { actionTask = t }
+                    )
+                }
             }
         }
     }
@@ -410,8 +541,10 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
+    val ctx = LocalContext.current
     val now = System.currentTimeMillis()
     val active = state.tasks.filter { !it.deleted && !it.done }
     val todayStart = startOfDay(now)
@@ -477,6 +610,11 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                         )
                     }
                     Spacer(Modifier.height(5.dp))
+                    val weekFraction by animateFloatAsState(
+                        targetValue = doneWeek.toFloat() / weekItems.size.toFloat(),
+                        animationSpec = tween(600),
+                        label = "weekProgress"
+                    )
                     Box(
                         Modifier
                             .fillMaxWidth()
@@ -486,7 +624,7 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     ) {
                         Box(
                             Modifier
-                                .fillMaxWidth(doneWeek.toFloat() / weekItems.size.toFloat())
+                                .fillMaxWidth(weekFraction.coerceIn(0.02f, 1f))
                                 .height(7.dp)
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(accent)
@@ -525,7 +663,12 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     "Nothing due today or tomorrow.",
                     color = HWColors.Muted,
                     fontSize = 14.sp,
-                    modifier = Modifier.padding(24.dp)
+                    modifier = Modifier
+                        .padding(24.dp)
+                        .combinedClickable(
+                            onClick = { EggHub.emptyToday(ctx) },
+                            onLongClick = null
+                        )
                 )
             }
         }
@@ -540,7 +683,9 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                 }
             }
             items(sec.tasks, key = { "t-" + it.id }) { t ->
-                TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), focusMin = state.focusMinutes[t.id] ?: 0, onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) }, onCheckToggle = { i -> state.toggleChecklist(t, i) }, onLongPress = { actionTask = t })
+                Appear {
+                    TaskCard(t, accent, now, ticked = state.justTicked.contains(t.id), focusMin = state.focusMinutes[t.id] ?: 0, onClick = { onOpen(t) }, onToggle = { state.toggleDone(t) }, onCheckToggle = { i -> state.toggleChecklist(t, i) }, onLongPress = { actionTask = t })
+                }
             }
         }
     }
@@ -653,12 +798,15 @@ fun SubjectChips(selected: String?, accent: Color, onPick: (String?) -> Unit) {
 
 @Composable
 fun Chip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
+    val inter = remember { MutableInteractionSource() }
+    val sc = pressScale(inter)
     Box(
         modifier = Modifier
+            .scaled(sc)
             .clip(RoundedCornerShape(20.dp))
             .background(if (selected) accent.copy(alpha = 0.22f) else HWColors.Chip)
             .border(1.dp, if (selected) accent else HWColors.Border, RoundedCornerShape(20.dp))
-            .clickable { onClick() }
+            .clickable(interactionSource = inter, indication = null) { onClick() }
             .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
         Text(
@@ -670,15 +818,30 @@ fun Chip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SectionHeader(label: String, color: Color, count: Int, action: (@Composable () -> Unit)? = null) {
+    val ctx = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(start = 18.dp, end = 16.dp, top = 14.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Serif)
+        Text(
+            label,
+            color = color,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            fontFamily = FontFamily.Serif,
+            modifier = Modifier.combinedClickable(
+                onClick = {
+                    EggHub.sectionTap(ctx)
+                    if (label == "No due date") EggHub.noDateTap(ctx)
+                },
+                onLongClick = { EggHub.sectionLong(ctx) }
+            )
+        )
         Spacer(Modifier.width(8.dp))
         Text(count.toString(), color = HWColors.Muted, fontSize = 12.sp)
         if (action != null) {
