@@ -2,9 +2,11 @@ package com.ace.homeworkinbox
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +46,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.interaction.MutableInteractionSource
 
 @Composable
 fun Card2(content: @Composable () -> Unit) {
@@ -61,13 +64,16 @@ fun Card2(content: @Composable () -> Unit) {
 
 @Composable
 fun StepBtn(text: String, onClick: () -> Unit, accent: Color) {
+    val inter = remember { MutableInteractionSource() }
+    val sc = pressScale(inter)
     Box(
         modifier = Modifier
             .size(34.dp)
+            .scaled(sc)
             .clip(RoundedCornerShape(10.dp))
             .background(HWColors.Chip)
             .border(1.dp, HWColors.Border, RoundedCornerShape(10.dp))
-            .clickable { onClick() },
+            .clickable(interactionSource = inter, indication = null) { onClick() },
         contentAlignment = Alignment.Center
     ) {
         Text(text, color = accent, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -95,6 +101,7 @@ fun TimeRow(label: String, minutes: Int, accent: Color, onMinus: () -> Unit, onP
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(state: AppState, accent: Color) {
     val ctx = state.appContext
@@ -118,6 +125,10 @@ fun SettingsScreen(state: AppState, accent: Color) {
     var log by remember { mutableStateOf(ReminderLog.all(state.appContext)) }
     val btnColors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = Color(0xFF0A0C12))
     LaunchedEffect(Unit) { state.refreshDeleted() }
+
+    fun fish(counter: String, vararg t: Pair<Int, String>) {
+        EggHub.tap(ctx, counter, t.toList())
+    }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) {
@@ -147,7 +158,16 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Spacer(Modifier.height(14.dp))
 
         Card2 {
-            Text("Sync", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Sync",
+                color = HWColors.Text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.combinedClickable(
+                    onClick = { fish("set_sync", 5 to "set_sync_5") },
+                    onLongClick = null
+                )
+            )
             Spacer(Modifier.height(6.dp))
             Text(
                 state.syncStatus,
@@ -166,7 +186,23 @@ fun SettingsScreen(state: AppState, accent: Color) {
             )
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = { state.setSyncCode(code) }, colors = btnColors, shape = RoundedCornerShape(12.dp)) {
+                Button(onClick = {
+                    val raw = code.trim().lowercase()
+                    val cid = when (raw) {
+                        "egg" -> "code_egg"
+                        "secret" -> "code_secret"
+                        "konami" -> "code_konami"
+                        "42" -> "code_42"
+                        "pineapple" -> "code_pineapple"
+                        else -> null
+                    }
+                    if (cid != null) {
+                        EggHub.collect(ctx, cid)
+                        state.event = UiEvent("Nice code. The shared list stays as it is.", false)
+                    } else {
+                        state.setSyncCode(code)
+                    }
+                }, colors = btnColors, shape = RoundedCornerShape(12.dp)) {
                     Text("Save code", fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(8.dp))
@@ -196,8 +232,19 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = {
-                        state.useProfileKey(pkey)
-                        pkey = Prefs.profileKey(ctx)
+                        val raw = pkey.trim().lowercase()
+                        val kid = when (raw) {
+                            "pally" -> "key_pally"
+                            "egg" -> "key_egg"
+                            else -> null
+                        }
+                        if (kid != null) {
+                            EggHub.collect(ctx, kid)
+                            state.event = UiEvent("Nice key. The checklist key stays as it is.", false)
+                        } else {
+                            state.useProfileKey(pkey)
+                            pkey = Prefs.profileKey(ctx)
+                        }
                     },
                     colors = btnColors,
                     shape = RoundedCornerShape(12.dp)
@@ -228,7 +275,12 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Auto sync", color = HWColors.Text, fontSize = 14.sp)
+                    Text(
+                        "Auto sync",
+                        color = HWColors.Text,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable { fish("auto_sync", 7 to "auto_sync_7") }
+                    )
                     Text("Push changes a few seconds after each edit", color = HWColors.Muted, fontSize = 11.sp)
                 }
                 Switch(
@@ -246,21 +298,44 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Spacer(Modifier.height(12.dp))
 
         Card2 {
-            Text("Reminders", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Reminders",
+                color = HWColors.Text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.combinedClickable(
+                    onClick = { fish("set_reminders", 5 to "set_reminders_5") },
+                    onLongClick = null
+                )
+            )
             Spacer(Modifier.height(8.dp))
             TimeRow(
                 label = "Evening before",
                 minutes = eve,
                 accent = accent,
-                onMinus = { eve = ((eve - 30) % 1440 + 1440) % 1440 },
-                onPlus = { eve = (eve + 30) % 1440 }
+                onMinus = {
+                    eve = ((eve - 30) % 1440 + 1440) % 1440
+                    if (eve == 0) EggHub.collect(ctx, "eve_zero")
+                    if (eve == 720) EggHub.collect(ctx, "eve_noon")
+                },
+                onPlus = {
+                    eve = (eve + 30) % 1440
+                    if (eve == 0) EggHub.collect(ctx, "eve_zero")
+                    if (eve == 720) EggHub.collect(ctx, "eve_noon")
+                }
             )
             TimeRow(
                 label = "Morning of",
                 minutes = morn,
                 accent = accent,
-                onMinus = { morn = ((morn - 30) % 1440 + 1440) % 1440 },
-                onPlus = { morn = (morn + 30) % 1440 }
+                onMinus = {
+                    morn = ((morn - 30) % 1440 + 1440) % 1440
+                    if (morn == 0) EggHub.collect(ctx, "morn_zero")
+                },
+                onPlus = {
+                    morn = (morn + 30) % 1440
+                    if (morn == 0) EggHub.collect(ctx, "morn_zero")
+                }
             )
             Spacer(Modifier.height(6.dp))
             Button(onClick = { state.setReminderTimes(eve, morn) }, colors = btnColors, shape = RoundedCornerShape(12.dp)) {
@@ -269,7 +344,12 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Notification sound", color = HWColors.Text, fontSize = 14.sp)
+                    Text(
+                        "Notification sound",
+                        color = HWColors.Text,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable { fish("sound_label", 5 to "sound_5") }
+                    )
                     Text("Off makes reminders silent", color = HWColors.Muted, fontSize = 11.sp)
                 }
                 Switch(
@@ -286,7 +366,12 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Daily summary", color = HWColors.Text, fontSize = 14.sp)
+                    Text(
+                        "Daily summary",
+                        color = HWColors.Text,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable { fish("digest_label", 5 to "digest_5") }
+                    )
                     Text("One morning notification listing what is due today and overdue", color = HWColors.Muted, fontSize = 11.sp)
                 }
                 Switch(
@@ -318,7 +403,12 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Evening check", color = HWColors.Text, fontSize = 14.sp)
+                    Text(
+                        "Evening check",
+                        color = HWColors.Text,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable { fish("evening_label", 5 to "evening_5") }
+                    )
                     Text("One look at what is still open today", color = HWColors.Muted, fontSize = 11.sp)
                 }
                 Switch(
@@ -350,7 +440,12 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Exam reminders", color = HWColors.Text, fontSize = 14.sp)
+                    Text(
+                        "Exam reminders",
+                        color = HWColors.Text,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable { fish("examrem_label", 5 to "examrem_5") }
+                    )
                     Text("Evening before at 20:00 and morning of at 07:00", color = HWColors.Muted, fontSize = 11.sp)
                 }
                 Switch(
@@ -367,7 +462,12 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Weekly recap", color = HWColors.Text, fontSize = 14.sp)
+                    Text(
+                        "Weekly recap",
+                        color = HWColors.Text,
+                        fontSize = 14.sp,
+                        modifier = Modifier.clickable { fish("weekly_label", 5 to "weekly_5") }
+                    )
                     Text("Sunday summary: done, focus, the week ahead and exams", color = HWColors.Muted, fontSize = 11.sp)
                 }
                 Switch(
@@ -398,7 +498,10 @@ fun SettingsScreen(state: AppState, accent: Color) {
             }
             Spacer(Modifier.height(10.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = { Notifications.showTest(state.appContext) }) {
+                TextButton(onClick = {
+                    fish("test_notif", 5 to "test_notif_5")
+                    Notifications.showTest(state.appContext)
+                }) {
                     Text("Send test reminder", color = accent, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(8.dp))
@@ -420,16 +523,29 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Card2 {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Reminder log", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Reminder log",
+                        color = HWColors.Text,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.combinedClickable(
+                            onClick = { fish("set_log", 5 to "set_log_5") },
+                            onLongClick = null
+                        )
+                    )
                     Text("The last reminders sent and any missed", color = HWColors.Muted, fontSize = 11.sp)
                 }
                 TextButton(onClick = {
+                    fish("log_clear", 3 to "log_clear_3")
                     ReminderLog.clear(state.appContext)
                     log = ReminderLog.all(state.appContext)
                 }) {
                     Text("Clear", color = HWColors.Muted)
                 }
-                TextButton(onClick = { log = ReminderLog.all(state.appContext) }) {
+                TextButton(onClick = {
+                    fish("log_refresh", 5 to "log_refresh_5")
+                    log = ReminderLog.all(state.appContext)
+                }) {
                     Text("Refresh", color = accent)
                 }
             }
@@ -474,13 +590,28 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Spacer(Modifier.height(12.dp))
 
         Card2 {
-            Text("Look", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Look",
+                color = HWColors.Text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.combinedClickable(
+                    onClick = { fish("set_look", 5 to "set_look_5") },
+                    onLongClick = null
+                )
+            )
             Spacer(Modifier.height(8.dp))
             Text("Theme", color = HWColors.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                Chip("Dark", !state.amoled, accent) { state.pickAmoled(false) }
-                Chip("AMOLED", state.amoled, accent) { state.pickAmoled(true) }
+                Chip("Dark", !state.amoled, accent) {
+                    fish("dark_chip", 5 to "dark_5")
+                    state.pickAmoled(false)
+                }
+                Chip("AMOLED", state.amoled, accent) {
+                    fish("amoled_chip", 5 to "amoled_5")
+                    state.pickAmoled(true)
+                }
             }
             Spacer(Modifier.height(4.dp))
             Text("AMOLED uses pure black backgrounds", color = HWColors.Muted, fontSize = 11.sp)
@@ -488,9 +619,18 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Text("Text size", color = HWColors.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
-                Chip("Normal", state.textScale == 1f, accent) { state.pickTextScale(1f) }
-                Chip("Large", state.textScale == 1.15f, accent) { state.pickTextScale(1.15f) }
-                Chip("Extra large", state.textScale == 1.3f, accent) { state.pickTextScale(1.3f) }
+                Chip("Normal", state.textScale == 1f, accent) {
+                    fish("text_normal", 5 to "text_normal_5")
+                    state.pickTextScale(1f)
+                }
+                Chip("Large", state.textScale == 1.15f, accent) {
+                    fish("text_large", 5 to "text_large_5")
+                    state.pickTextScale(1.15f)
+                }
+                Chip("Extra large", state.textScale == 1.3f, accent) {
+                    fish("text_xl", 5 to "text_xl_5")
+                    state.pickTextScale(1.3f)
+                }
             }
             Spacer(Modifier.height(10.dp))
             Text("Accent colour", color = HWColors.Muted, fontSize = 12.sp)
@@ -526,7 +666,18 @@ fun SettingsScreen(state: AppState, accent: Color) {
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(
-                    onClick = { parseHex(hex)?.let { state.pickAccent(it) } },
+                    onClick = {
+                        parseHex(hex)?.let { v ->
+                            val lc = hex.trim().lowercase().removePrefix("#")
+                            when (lc) {
+                                "000000" -> EggHub.collect(ctx, "hex_black")
+                                "ff0000" -> EggHub.collect(ctx, "hex_red")
+                                "00ff00" -> EggHub.collect(ctx, "hex_green")
+                                "7c8cff" -> EggHub.collect(ctx, "hex_default")
+                            }
+                            state.pickAccent(v)
+                        }
+                    },
                     colors = btnColors,
                     shape = RoundedCornerShape(12.dp)
                 ) {
@@ -537,7 +688,16 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Spacer(Modifier.height(12.dp))
 
         Card2 {
-            Text("Exams", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Exams",
+                color = HWColors.Text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.combinedClickable(
+                    onClick = { fish("set_exams", 5 to "set_exams_5") },
+                    onLongClick = null
+                )
+            )
             Text("Countdowns on the Today screen", color = HWColors.Muted, fontSize = 11.sp)
             Spacer(Modifier.height(6.dp))
             if (state.exams.isEmpty()) {
@@ -619,6 +779,9 @@ fun SettingsScreen(state: AppState, accent: Color) {
                         examErr = "Pick a date"
                     } else {
                         examErr = null
+                        val nm = examName.trim().lowercase()
+                        if (nm == "egg") EggHub.collect(ctx, "exam_egg")
+                        if (nm == "lunch") EggHub.collect(ctx, "exam_lunch")
                         state.addExam(examName, examSubject, examAt!!)
                         examName = ""
                         examAt = null
@@ -637,7 +800,16 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Spacer(Modifier.height(12.dp))
 
         Card2 {
-            Text("Subjects", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Subjects",
+                color = HWColors.Text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.combinedClickable(
+                    onClick = { fish("set_subjects", 5 to "set_subjects_5") },
+                    onLongClick = null
+                )
+            )
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -716,6 +888,10 @@ fun SettingsScreen(state: AppState, accent: Color) {
                             subjectError = err
                         } else {
                             subjectError = null
+                            val sn = newSubjectName.trim().lowercase()
+                            if (sn == "sleep") EggHub.collect(ctx, "subject_sleep")
+                            if (sn == "meme") EggHub.collect(ctx, "subject_meme")
+                            if (sn == "recess") EggHub.collect(ctx, "subject_recess")
                             newSubjectName = ""
                         }
                     },
@@ -732,12 +908,22 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Spacer(Modifier.height(12.dp))
 
         Card2 {
-            Text("Data", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "Data",
+                color = HWColors.Text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.combinedClickable(
+                    onClick = { fish("set_data", 5 to "set_data_5") },
+                    onLongClick = null
+                )
+            )
             Spacer(Modifier.height(6.dp))
             Text("Send the open task list to anyone (WhatsApp, notes, mail)", color = HWColors.Muted, fontSize = 12.sp)
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = {
+                    fish("share_btn", 3 to "share_3")
                     val now = System.currentTimeMillis()
                     val list = state.tasks.filter { !it.deleted && !it.done }.sortedWith(
                         compareBy<Task> { it.dueAt == null }.thenBy { it.dueAt ?: Long.MAX_VALUE }.thenByDescending { it.priority }
@@ -762,6 +948,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
                 }
                 Spacer(Modifier.width(8.dp))
                 TextButton(onClick = {
+                    fish("backup_btn", 5 to "backup_5")
                     state.syncNow(false)
                 }, enabled = !state.syncing) {
                     Text("Back up to Supabase", color = HWColors.Muted)
@@ -772,6 +959,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = {
+                    fish("export_btn", 3 to "export_3")
                     try {
                         val json = Backup.toJson(ctx, state.tasks)
                         val file = Backup.writeFile(ctx, json)
@@ -782,7 +970,10 @@ fun SettingsScreen(state: AppState, accent: Color) {
                     Text("Export backup", color = accent, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(8.dp))
-                TextButton(onClick = { importLauncher.launch("*/*") }) {
+                TextButton(onClick = {
+                    fish("import_btn", 3 to "import_3")
+                    importLauncher.launch("*/*")
+                }) {
                     Text("Import backup", color = accent, fontWeight = FontWeight.Bold)
                 }
             }
@@ -817,11 +1008,43 @@ fun SettingsScreen(state: AppState, accent: Color) {
         Spacer(Modifier.height(12.dp))
 
         Card2 {
-            Text("About", color = HWColors.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "About",
+                color = HWColors.Text,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.combinedClickable(
+                    onClick = {
+                        fish(
+                            "set_about",
+                            3 to "about_3",
+                            5 to "set_about_5",
+                            7 to "about_7",
+                            13 to "about_13",
+                            28 to "about_28"
+                        )
+                    },
+                    onLongClick = { EggHub.collect(ctx, "about_long", "About has a secret handshake") }
+                )
+            )
             Spacer(Modifier.height(6.dp))
-            Text("Homework Inbox " + APP_VERSION + " \u00b7 Kotlin + Compose", color = HWColors.Muted, fontSize = 12.sp)
+            Text(
+                "Homework Inbox " + APP_VERSION + " \u00b7 Kotlin + Compose",
+                color = HWColors.Muted,
+                fontSize = 12.sp,
+                modifier = Modifier.combinedClickable(
+                    onClick = { fish("version_tap", 5 to "version_5") },
+                    onLongClick = {
+                        EggFx.dialog = EggDialog("DEV JOKE", "There are 10 kinds of people:\nthose who understand binary\nand those who don't.")
+                        EggHub.collect(ctx, "about_long", "You found the dev joke")
+                    }
+                )
+            )
             Text("Syncs with Supabase project wwomsattpwhyddvweutj", color = HWColors.Muted, fontSize = 12.sp)
         }
+        Spacer(Modifier.height(12.dp))
+
+        EggLogCard(state, accent)
         Spacer(Modifier.height(24.dp))
     }
 }
