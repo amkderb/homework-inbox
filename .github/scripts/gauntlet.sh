@@ -485,12 +485,16 @@ rescue_app
 python3 .github/scripts/tap.py text "Mark done" || echo "mark done not found"
 sleep 0.4
 adb exec-out screencap -p > "$OUT/05-ticked.png"
-sleep 3
+# A repeating task must spawn the next copy when ticked done. Wait out the
+# "Marked done" snackbar (it can sit over the new card's title) and retry.
+copy_ok=0
+for attempt in $(seq 1 12); do
+  sleep 1
+  dump ui-06-after-tick.xml
+  if grep -q 'text="Maths workbook page 42"' "$OUT/ui-06-after-tick.xml"; then copy_ok=1; break; fi
+done
 adb exec-out screencap -p > "$OUT/06-after-tick.png"
-dump ui-06-after-tick.xml
-
-# A repeating task must spawn the next copy when ticked done
-if ! grep -q 'text="Maths workbook page 42"' "$OUT/ui-06-after-tick.xml"; then
+if [ "$copy_ok" != "1" ]; then
   echo "REPEAT: next copy missing after tick"
   grep -o 'text="[^"]*"' "$OUT/ui-06-after-tick.xml" | head -n 60
   exit 1
@@ -537,7 +541,7 @@ echo "SYNC OK: $(grep -o 'text="Synced:[^"]*"' "$OUT/ui-10-settings-synced.xml" 
 kTapped=0
 for attempt in 1 2 3; do
   if python3 .github/scripts/tap.py text "Checklist key field"; then kTapped=1; break; fi
-  adb shell input swipe 540 1500 540 600 250 || true
+  adb shell input swipe 540 600 540 1500 250 || true
   sleep 1
 done
 if [ "$kTapped" != "1" ]; then
@@ -646,7 +650,7 @@ echo "SEPARATE CHECKLIST OK: $HER_KEY ticked it, Ace state still not done"
 kT2=0
 for attempt in 1 2 3; do
   if python3 .github/scripts/tap.py text "Checklist key field"; then kT2=1; break; fi
-  adb shell input swipe 540 1500 540 600 250 || true
+  adb shell input swipe 540 600 540 1500 250 || true
   sleep 1
 done
 if [ "$kT2" != "1" ]; then echo "ACE KEY: field not found"; exit 1; fi
