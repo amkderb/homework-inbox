@@ -1,0 +1,108 @@
+name: Apply gauntlet timing fix
+on:
+  push:
+    paths:
+      - .github/workflows/apply-g23.yml
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Patch the gauntlet script
+        run: |
+          python3 - <<'PY'
+          p = '.github/scripts/gauntlet.sh'
+          s = open(p).read()
+          old = '''# Close the keyboard so the chips under it can be tapped
+          adb shell input keyevent 4 || true
+          sleep 1
+
+          # Pick a repeat rule
+          python3 .github/scripts/tap.py text "Daily" || echo "repeat chip not found"
+          sleep 1
+
+          # Scroll to the checklist section and add a step
+          adb shell input swipe 360 1050 360 420 350 || true
+          sleep 1
+          python3 .github/scripts/tap.py text "Checklist step" || echo "checklist field not found"
+          sleep 1
+          adb shell input text "Zzstep"
+          sleep 0.5
+          adb shell input keyevent 4 || true
+          sleep 1
+          python3 .github/scripts/tap.py text "Add step" || echo "add step chip not found"
+          sleep 1
+          adb exec-out screencap -p > "$OUT/03b-checklist-typed.png"
+          dump ui-03b-checklist-typed.xml
+          '''
+          new = '''# Close the keyboard so the chips under it can be tapped. Only send Back
+          # while the keyboard is really up: a stray Back with the IME hidden closes
+          # the whole add sheet.
+          if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4 || true; fi
+          for i in 1 2 3 4 5; do
+            adb shell dumpsys input_method | grep -q "mInputShown=true" || break
+            sleep 1
+          done
+          sleep 0.8
+
+          # Pick a repeat rule
+          python3 .github/scripts/tap.py text "Daily" || echo "repeat chip not found"
+          sleep 1.5
+
+          # Scroll to the checklist section and add a step. One fixed swipe could leave
+          # the field on the very bottom edge (or miss while the sheet is settling), so
+          # scroll in steps and wait until the field shows up in the UI dump.
+          check_found=0
+          for attempt in 1 2 3 4 5 6; do
+            dump ui-03-scroll.xml
+            if grep -q 'content-desc="Checklist step"' "$OUT/ui-03-scroll.xml"; then check_found=1; break; fi
+            adb shell input swipe 60 1850 60 900 320 || true
+            sleep 1
+          done
+          if [ "$check_found" != "1" ]; then
+            echo "CHECKLIST FIELD: not found after scrolling"
+            grep -o 'text="[^"]*"' "$OUT/ui-03-scroll.xml" | head -n 60
+            exit 1
+          fi
+          python3 .github/scripts/tap.py text "Checklist step" || { echo "checklist field not found"; exit 1; }
+          sleep 1
+          adb shell input text "Zzstep"
+          sleep 0.5
+          if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4 || true; fi
+          sleep 1
+          add_found=0
+          for attempt in 1 2 3 4; do
+            dump ui-03-scroll2.xml
+            if grep -q 'text="Add step"' "$OUT/ui-03-scroll2.xml"; then add_found=1; break; fi
+            adb shell input swipe 60 1850 60 950 320 || true
+            sleep 1
+          done
+          if [ "$add_found" != "1" ]; then
+            echo "ADD STEP: chip not found after scrolling"
+            grep -o 'text="[^"]*"' "$OUT/ui-03-scroll2.xml" | head -n 60
+            exit 1
+          fi
+          python3 .github/scripts/tap.py text "Add step" || echo "add step chip not found"
+          sleep 1
+          adb exec-out screencap -p > "$OUT/03b-checklist-typed.png"
+          dump ui-03b-checklist-typed.xml
+          '''
+          old = '\n'.join(line[2:] if line.startswith('  ') else line for line in old.split('\n'))
+          new = '\n'.join(line[2:] if line.startswith('  ') else line for line in new.split('\n'))
+          assert old in s, 'old block not found'
+          s = s.replace(old, new, 1)
+          open(p, 'w').write(s)
+          print('patched', len(s))
+          PY
+          bash -n .github/scripts/gauntlet.sh
+          git config user.name "pally-build"
+          git config user.email "pally-build@users.noreply.github.com"
+          git rm -q .github/workflows/apply-g23.yml
+          git add .github/scripts/gauntlet.sh
+          git commit -m "Gauntlet: wait for the add sheet, close the keyboard only when shown, scroll to Checklist in steps [skip ci]"
+          git push origin HEAD:main
