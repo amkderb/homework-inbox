@@ -184,7 +184,7 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 16.dp, end = 12.dp, top = 14.dp),
+                        .padding(start = 16.dp, end = 12.dp, top = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     HwLogo(accent, Modifier.size(42.dp))
@@ -217,18 +217,6 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                                 onLongClick = null
                             )
                         )
-                        if (eggFound > 0) {
-                            Text(
-                                "EGGS " + eggFound + "/" + EggCatalog.TOTAL,
-                                color = accent,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { EggHub.counterTap(context) }
-                                    .padding(vertical = 2.dp)
-                            )
-                        }
                     }
                     if (state.syncing) {
                         Text("Syncing\u2026", color = accent, fontSize = 12.sp)
@@ -256,32 +244,35 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .padding(horizontal = 16.dp, vertical = 3.dp)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(HWColors.Card)
-                            .border(1.dp, HWColors.Border, RoundedCornerShape(12.dp))
+                            .border(1.dp, HWColors.Border, RoundedCornerShape(10.dp))
                             .combinedClickable(
                                 onClick = { EggHub.hintTap(context) },
                                 onLongClick = { EggHub.hintLong(context) }
                             )
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(accent.copy(alpha = 0.18f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text("?", color = accent, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Today's hint", color = accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                            Text(eggHint.hint, color = HWColors.Text, fontSize = 12.sp)
-                        }
-                        Text(eggFound.toString() + "/" + EggCatalog.TOTAL, color = HWColors.Muted, fontSize = 10.sp)
+                        Text("?", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Today's hint: " + eggHint.hint,
+                            color = HWColors.Text,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "EGGS " + eggFound + "/" + EggCatalog.TOTAL,
+                            color = accent,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { EggHub.counterTap(context) }
+                        )
                     }
                 }
                 WeekStrip(state.tasks, now, selectedDay, accent) { picked ->
@@ -706,7 +697,7 @@ fun WeekStrip(tasks: List<Task>, now: Long, selectedDay: Long?, accent: Color, o
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = 10.dp, vertical = 5.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         val today = startOfDay(now)
