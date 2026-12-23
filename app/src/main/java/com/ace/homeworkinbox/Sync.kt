@@ -14,6 +14,7 @@ object Supabase {
     const val URL_BASE = "https://wwomsattpwhyddvweutj.supabase.co"
     const val KEY = "sb_publishable_MyAImVTkCJxN6d0EsT3w3g_A9vxtc-V"
     const val TABLE = "homework_tasks"
+    const val DONE_TABLE = "homework_done"
 }
 
 class SyncEngine(context: Context) {
@@ -22,6 +23,27 @@ class SyncEngine(context: Context) {
 
     fun sync(): String {
         val code = Prefs.syncCode(app)
+        val profile = Prefs.profileKey(app)
+        if (profile == "ace") return syncOwner(code)
+        return syncChecklist(code, profile)
+    }
+
+    private fun differs(a: Task, b: Task): Boolean =
+        a.title != b.title || a.subject != b.subject || a.dueAt != b.dueAt || a.note != b.note ||
+            a.done != b.done || a.priority != b.priority || a.updatedAt != b.updatedAt ||
+            a.deleted != b.deleted || a.source != b.source || a.repeat != b.repeat ||
+            a.remindMode != b.remindMode || a.remindAt != b.remindAt || a.checklist != b.checklist
+
+    private fun adoptRemote(t: Task, r: Task): Task = r.copy(
+        photo = t.photo,
+        repeat = t.repeat,
+        remindMode = t.remindMode,
+        remindAt = t.remindAt,
+        checklist = if (r.checklist.isNotEmpty()) r.checklist else t.checklist,
+        dirty = false
+    )
+
+    private fun syncOwner(code: String): String {
         val remoteRows = pull(code)
         val remoteById = HashMap<String, Task>()
         for (r in remoteRows) remoteById[r.id] = r
@@ -29,6 +51,10 @@ class SyncEngine(context: Context) {
         val localRows = repo.allRaw()
         val locals = LinkedHashMap<String, Task>()
         for (t in localRows) {
+            if (Prefs.isLocalKey(t.syncKey)) {
+                locals[t.id] = t
+                continue
+            }
             if (t.syncKey != code) {
                 val moved = t.copy(syncKey = code, dirty = true)
                 repo.upsert(moved)
@@ -41,11 +67,15 @@ class SyncEngine(context: Context) {
         var up = 0
         var down = 0
         for (t in locals.values) {
+            if (Prefs.isLocalKey(t.syncKey)) continue
             val r = remoteById[t.id]
             if (t.dirty) {
                 if (r != null && r.updatedAt > t.updatedAt) {
-                    repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, remindMode = t.remindMode, remindAt = t.remindAt, checklist = if (r.checklist.isNotEmpty()) r.checklist else t.checklist, dirty = false))
-                    down++
+                    val merged = adoptRemote(t, r)
+                    if (differs(merged, t)) {
+                        repo.upsert(merged)
+                        down++
+                    }
                 } else {
                     push(t, code)
                     repo.markClean(t.id)
@@ -55,16 +85,72 @@ class SyncEngine(context: Context) {
                 push(t, code)
                 repo.markClean(t.id)
                 up++
-            } else if (r.updatedAt > t.updatedAt) {
-                repo.upsert(r.copy(photo = t.photo, repeat = t.repeat, remindMode = t.remindMode, remindAt = t.remindAt, checklist = if (r.checklist.isNotEmpty()) r.checklist else t.checklist, dirty = false))
-                down++
+            } else {
+                val merged = adoptRemote(t, r)
+                if (differs(merged, t)) {
+                    repo.upsert(merged)
+                    down++
+                }
             }
         }
         for (r in remoteRows) {
-            if (!locals.containsKey(r.id)) {
+            val local = locals[r.id]
+            if (local == null) {
                 repo.upsert(r.copy(photo = null, dirty = false))
                 down++
             }
+        }
+        Prefs.setLastSync(app, System.currentTimeMillis())
+        return "Synced: " + up + " up, " + down + " down"
+    }
+
+    private fun syncChecklist(code: String, profile: String): String {
+        val remoteRows = pull(code)
+        val doneMap = pullDone(profile)
+        val remoteById = HashMap<String, Task>()
+        for (r in remoteRows) remoteById[r.id] = r
+
+        val localRows = repo.allRaw()
+        val locals = LinkedHashMap<String, Task>()
+        for (t in localRows) {
+            if (t.syncKey == code) locals[t.id] = t
+        }
+
+        var up = 0
+        var down = 0
+
+        // Her ticks go only to homework_done; homework_tasks is never written here.
+        for (t in locals.values) {
+            if (t.dirty) {
+                pushDone(t.id, profile, t.done)
+                doneMap[t.id] = t.done
+                repo.markClean(t.id)
+                up++
+            }
+        }
+
+        for (r in remoteRows) {
+            if (r.deleted) continue
+            val local = locals[r.id]
+            val merged = r.copy(
+                done = doneMap[r.id] ?: false,
+                photo = local?.photo,
+                repeat = local?.repeat ?: r.repeat,
+                remindMode = local?.remindMode ?: r.remindMode,
+                remindAt = local?.remindAt,
+                checklist = if (r.checklist.isNotEmpty()) r.checklist else (local?.checklist ?: emptyList()),
+                dirty = false
+            )
+            if (local == null || differs(merged, local)) {
+                repo.upsert(merged)
+                down++
+            } else if (local.dirty) {
+                repo.markClean(local.id)
+            }
+        }
+        for (t in locals.values) {
+            val r = remoteById[t.id]
+            if (r == null || r.deleted) repo.deleteHard(t.id)
         }
         Prefs.setLastSync(app, System.currentTimeMillis())
         return "Synced: " + up + " up, " + down + " down"
@@ -117,18 +203,55 @@ class SyncEngine(context: Context) {
         }
     }
 
+    private fun pullDone(profile: String): HashMap<String, Boolean> {
+        val out = HashMap<String, Boolean>()
+        val enc = URLEncoder.encode(profile, "UTF-8")
+        val url = URL(Supabase.URL_BASE + "/rest/v1/" + Supabase.DONE_TABLE + "?user_key=eq." + enc + "&select=task_id,done")
+        val conn = url.openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 15000
+            conn.setRequestProperty("apikey", Supabase.KEY)
+            conn.setRequestProperty("Authorization", "Bearer " + Supabase.KEY)
+            conn.setRequestProperty("Accept", "application/json")
+            val status = conn.responseCode
+            val stream = if (status in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() } ?: ""
+            if (status !in 200..299) throw IOException("HTTP " + status + ": " + body.take(200))
+            val arr = JSONArray(body)
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val id = o.optString("task_id", "")
+                if (id.isNotEmpty()) out[id] = o.optBoolean("done", false)
+            }
+            return out
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     private fun push(t: Task, code: String) {
         val extended = rowJson(t, code, true)
         try {
-            post(extended)
+            post(Supabase.TABLE + "?on_conflict=id", extended)
         } catch (e: IOException) {
             val m = e.message ?: ""
             if (m.startsWith("HTTP 400") || m.startsWith("HTTP 404")) {
-                post(rowJson(t, code, false))
+                post(Supabase.TABLE + "?on_conflict=id", rowJson(t, code, false))
             } else {
                 throw e
             }
         }
+    }
+
+    private fun pushDone(taskId: String, profile: String, done: Boolean) {
+        val o = JSONObject()
+        o.put("task_id", taskId)
+        o.put("user_key", profile)
+        o.put("done", done)
+        o.put("updated_at", Instant.now().toString())
+        post(Supabase.DONE_TABLE + "?on_conflict=task_id,user_key", o)
     }
 
     private fun rowJson(t: Task, code: String, extended: Boolean): JSONObject {
@@ -153,8 +276,8 @@ class SyncEngine(context: Context) {
         return o
     }
 
-    private fun post(o: JSONObject) {
-        val url = URL(Supabase.URL_BASE + "/rest/v1/" + Supabase.TABLE + "?on_conflict=id")
+    private fun post(pathAndQuery: String, o: JSONObject) {
+        val url = URL(Supabase.URL_BASE + "/rest/v1/" + pathAndQuery)
         val conn = url.openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "POST"

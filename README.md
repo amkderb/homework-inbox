@@ -38,6 +38,12 @@ Supabase project so Pally can add and tick tasks directly.
 
 ## Version notes
 
+### 2.2
+- Shared homework list, personal ticks: every phone reads the same homework from sync code ace-homework while each phone keeps its own done / not-done list under a Checklist key. Ticks live in Supabase table homework_done (task_id, user_key, done, updated_at). Key ace is Ace's phone and keeps reading and writing homework_tasks.done as before; any other key (yumna, talya, hala, or a fresh install's own generated user-xxxxx key) starts empty and only ever writes homework_done, so nobody else's ticks can change Ace's.
+- Settings > Sync gained a Checklist key field with a Save checklist key button and quick keys ace / yumna / talya / hala (Talya spelled with a y). Tap a name or type any key (2 to 24 letters, numbers, - or _) and save; the app re-syncs and shows that key's ticks. A fresh install starts on its own private key, is read-only on the shared tasks: it can tick its own list and add private local tasks, but cannot edit, move or delete shared tasks or change homework_tasks. The shared list code stays ace-homework.
+- supabase-homework-v4.sql creates the homework_done table and its RLS policies.
+- Version 2.2 / versionCode 13.
+
 ### 2.1
 - Auto sync: a few seconds after any add, tick, edit, delete or move the app pushes the change by itself, so Pally and the other phone see it without reopening; switch in Settings, Sync (on by default).
 - Backup now carries exams, custom subjects and stats (done counts, focus per day, streak, total done, done days) alongside every task; import merges them, and older backups still load.
@@ -125,6 +131,7 @@ Supabase project so Pally can add and tick tasks directly.
 - `supabase-homework.sql` - table + RLS policies to run once in Supabase.
 - `supabase-homework-v2.sql` - optional 1.4 columns for synced repeat/reminder.
 - `supabase-homework-v3.sql` - optional 1.5 column for synced checklists.
+- `supabase-homework-v4.sql` - homework_done table: a separate done / not-done list per phone (checklist key).
 - `README-PALLY.md` - REST calls Pally uses.
 - `.github/workflows/build.yml` - builds the debug APK, signs with the fixed key homeworkinbox.p12 (created on first run), publishes homeworkinbox-<sha>.apk on the release `latest`.
 - `.github/workflows/gauntlet.yml` - boots a virtual Android phone, installs the APK, adds a task, ticks it, takes screenshots and fails on a crash in logcat.

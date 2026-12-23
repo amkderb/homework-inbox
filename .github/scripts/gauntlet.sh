@@ -11,9 +11,16 @@ echo "APK: $APK"
 SYNC_KEY=gauntlet-test
 SB_URL="https://wwomsattpwhyddvweutj.supabase.co"
 SB_KEY="sb_publishable_MyAImVTkCJxN6d0EsT3w3g_A9vxtc-V"
+HER_KEY=gher
 cleanup_test_rows() {
   curl -s -o /dev/null -X DELETE \
     "$SB_URL/rest/v1/homework_tasks?sync_key=eq.$SYNC_KEY" \
+    -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" || true
+  curl -s -o /dev/null -X DELETE \
+    "$SB_URL/rest/v1/homework_done?user_key=eq.$HER_KEY" \
+    -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" || true
+  curl -s -o /dev/null -X DELETE \
+    "$SB_URL/rest/v1/homework_done?user_key=eq.$SYNC_KEY" \
     -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY" || true
 }
 on_exit() {
@@ -62,6 +69,56 @@ try:
 except Exception:
     pass
 print(txt)
+PY
+}
+
+# Exact text of the EditText carrying the given content-desc
+field_text_desc() {
+  python3 - "$1" "$2" <<'PY'
+import sys, xml.etree.ElementTree as ET
+txt = ""
+want = sys.argv[2]
+try:
+    root = ET.parse(sys.argv[1]).getroot()
+    for n in root.iter("node"):
+        if n.attrib.get("class") == "android.widget.EditText" and want in n.attrib.get("content-desc", ""):
+            txt = n.attrib.get("text", "")
+            break
+except Exception:
+    pass
+print(txt)
+PY
+}
+
+# Tap the last node whose exact text is the target (menu rows, not card descs)
+tap_exact_text() {
+  python3 - "$1" <<'PY'
+import re, subprocess, sys, time, xml.etree.ElementTree as ET
+target = sys.argv[1]
+for attempt in range(3):
+    subprocess.run(["adb", "shell", "rm", "-f", "/sdcard/ui.xml"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    xml = subprocess.run(["adb", "exec-out", "cat", "/sdcard/ui.xml"], capture_output=True, text=True).stdout
+    try:
+        root = ET.fromstring(xml)
+    except Exception:
+        time.sleep(1)
+        continue
+    hit = None
+    for n in root.iter("node"):
+        if n.attrib.get("text", "") == target and n.attrib.get("content-desc", "") == "":
+            hit = n
+    if hit is not None:
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", hit.attrib.get("bounds", ""))
+        if m:
+            x = (int(m.group(1)) + int(m.group(3))) // 2
+            y = (int(m.group(2)) + int(m.group(4))) // 2
+            subprocess.run(["adb", "shell", "input", "tap", str(x), str(y)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            print("TAPPED EXACT", target, "at", x, y)
+            sys.exit(0)
+    time.sleep(1)
+print("NOT FOUND EXACT", target)
+sys.exit(1)
 PY
 }
 
@@ -121,6 +178,7 @@ cat > /tmp/homework_prefs.xml <<'XML'
 <?xml version='1.0' encoding='utf-8' standalone='yes' ?>
 <map>
     <string name="sync_code">gauntlet-test</string>
+    <string name="profile_key">ace</string>
 </map>
 XML
 adb push /tmp/homework_prefs.xml /data/local/tmp/homework_prefs.xml >/dev/null || { echo "SYNC KEY: could not push prefs"; exit 1; }
@@ -472,6 +530,168 @@ if ! grep -q 'text="Synced:' "$OUT/ui-10-settings-synced.xml"; then
   exit 1
 fi
 echo "SYNC OK: $(grep -o 'text="Synced:[^"]*"' "$OUT/ui-10-settings-synced.xml" | head -n 1)"
+
+# ---- Shared list with a personal checklist key (2.2) ----
+# Tick a shared task under a different key and prove the tick lands in
+# homework_done only, never in Ace's homework_tasks done column.
+kTapped=0
+for attempt in 1 2 3; do
+  if python3 .github/scripts/tap.py text "Checklist key field"; then kTapped=1; break; fi
+  adb shell input swipe 540 1500 540 600 250 || true
+  sleep 1
+done
+if [ "$kTapped" != "1" ]; then
+  dump ui-11a-key-top.xml
+  echo "KEY FIELD: not found"
+  grep -o 'text="[^"]*"' "$OUT/ui-11a-key-top.xml" | head -n 40
+  exit 1
+fi
+for i in $(seq 1 10); do
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then break; fi
+  sleep 1
+done
+ktyped=0
+for attempt in 1 2 3; do
+  if [ "$attempt" != "1" ]; then
+    python3 .github/scripts/tap.py text "Checklist key field" || true
+    sleep 1
+  fi
+  adb shell input keycombination 113 29 >/dev/null 2>&1 || true
+  sleep 0.4
+  adb shell input keyevent 67 >/dev/null 2>&1 || true
+  sleep 0.4
+  if [ "$attempt" != "1" ]; then
+    adb shell input keyevent 123 >/dev/null 2>&1 || true
+    adb shell "for i in \$(seq 1 24); do input keyevent 67; done" >/dev/null 2>&1 || true
+    sleep 0.4
+  fi
+  adb shell input text "$HER_KEY"
+  sleep 1
+  dump ui-11c-key-typed.xml
+  got=$(field_text_desc "$OUT/ui-11c-key-typed.xml" "Checklist key field")
+  if [ "$got" = "$HER_KEY" ] || grep -q "text=\"$HER_KEY\"" "$OUT/ui-11c-key-typed.xml"; then ktyped=1; break; fi
+  echo "KEY TYPE got: $got"
+done
+if [ "$ktyped" != "1" ]; then echo "KEY FIELD: typing failed"; exit 1; fi
+if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4 || true; fi
+sleep 1
+adb exec-out screencap -p > "$OUT/11d-key-typed.png"
+python3 .github/scripts/tap.py text "Save checklist key" || { echo "SAVE KEY: button not found"; exit 1; }
+sleep 5
+dump ui-11e-key-saved.xml
+if ! adb shell "run-as com.ace.homeworkinbox cat shared_prefs/homework_prefs.xml" 2>/dev/null | grep -q ">$HER_KEY<"; then
+  echo "KEY SAVE: prefs do not hold $HER_KEY"
+  exit 1
+fi
+echo "CHECKLIST KEY SAVED: $HER_KEY"
+
+# Reopen the app so her key is loaded from a cold start
+adb shell am force-stop com.ace.homeworkinbox >/dev/null 2>&1 || true
+adb shell am start -W -n com.ace.homeworkinbox/.MainActivity >/dev/null 2>&1 || true
+sleep 7
+dismiss_anr
+adb exec-out screencap -p > "$OUT/11f-her-inbox.png"
+dump ui-11f-her-inbox.xml
+if ! grep -q 'text="Science poster"' "$OUT/ui-11f-her-inbox.xml"; then
+  echo "HER VIEW: Science poster missing from the shared list"
+  grep -o 'text="[^"]*"' "$OUT/ui-11f-her-inbox.xml" | head -n 50
+  exit 1
+fi
+echo "HER SHARED LIST OK"
+
+menu_ok2=0
+for attempt in 1 2; do
+  rescue_app
+  python3 .github/scripts/tap.py longpress "Science poster" || echo "longpress Science poster failed"
+  sleep 2
+  dump ui-11g-her-menu.xml
+  if grep -q 'text="Quick actions"' "$OUT/ui-11g-her-menu.xml"; then menu_ok2=1; break; fi
+  echo "HER MENU retry $attempt"
+  adb shell input keyevent 4 >/dev/null 2>&1 || true
+  sleep 1
+done
+if [ "$menu_ok2" != "1" ]; then echo "HER MENU: did not open"; exit 1; fi
+if ! tap_exact_text "Mark done"; then echo "HER TICK: Mark done row not found"; exit 1; fi
+sleep 1
+adb exec-out screencap -p > "$OUT/11h-her-ticks.png"
+
+# Auto sync pushes her tick; check the status in Settings
+python3 .github/scripts/tap.py text "Settings tab" || echo "settings tab not found"
+sleep 7
+dump ui-11i-her-synced.xml
+if ! grep -q 'text="Synced:' "$OUT/ui-11i-her-synced.xml"; then
+  echo "HER SYNC: no Synced status"
+  grep -o 'text="[^"]*"' "$OUT/ui-11i-her-synced.xml" | head -n 40
+  exit 1
+fi
+echo "HER SYNC OK"
+
+SP_JSON=$(curl -s "$SB_URL/rest/v1/homework_tasks?sync_key=eq.$SYNC_KEY&title=eq.Science%20poster&select=id,done" -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY")
+SP_ID=$(printf '%s' "$SP_JSON" | python3 -c "import sys,json; r=json.load(sys.stdin); print(r[0]['id'] if r else '')")
+SP_DONE=$(printf '%s' "$SP_JSON" | python3 -c "import sys,json; r=json.load(sys.stdin); print(str(r[0]['done']).lower() if r else '')")
+if [ -z "$SP_ID" ]; then echo "SHARED DONE CHECK: Science poster not on the shared list"; echo "$SP_JSON"; exit 1; fi
+if [ "$SP_DONE" != "false" ]; then
+  echo "SHARED DONE CHECK: her tick changed Ace's done state (now $SP_DONE)"
+  exit 1
+fi
+HD_JSON=$(curl -s "$SB_URL/rest/v1/homework_done?user_key=eq.$HER_KEY&task_id=eq.$SP_ID&select=done" -H "apikey: $SB_KEY" -H "Authorization: Bearer $SB_KEY")
+HD_DONE=$(printf '%s' "$HD_JSON" | python3 -c "import sys,json; r=json.load(sys.stdin); print(str(r[0]['done']).lower() if r else '')")
+if [ "$HD_DONE" != "true" ]; then
+  echo "HER DONE ROW: missing or not true for $HER_KEY (got: $HD_JSON)"
+  exit 1
+fi
+echo "SEPARATE CHECKLIST OK: $HER_KEY ticked it, Ace state still not done"
+
+# Back to Ace's own key for the rest of the run
+kT2=0
+for attempt in 1 2 3; do
+  if python3 .github/scripts/tap.py text "Checklist key field"; then kT2=1; break; fi
+  adb shell input swipe 540 1500 540 600 250 || true
+  sleep 1
+done
+if [ "$kT2" != "1" ]; then echo "ACE KEY: field not found"; exit 1; fi
+for i in $(seq 1 8); do
+  if adb shell dumpsys input_method | grep -q "mInputShown=true"; then break; fi
+  sleep 1
+done
+acet=0
+for attempt in 1 2 3; do
+  if [ "$attempt" != "1" ]; then
+    python3 .github/scripts/tap.py text "Checklist key field" || true
+    sleep 1
+  fi
+  adb shell input keycombination 113 29 >/dev/null 2>&1 || true
+  sleep 0.4
+  adb shell input keyevent 67 >/dev/null 2>&1 || true
+  sleep 0.4
+  if [ "$attempt" != "1" ]; then
+    adb shell input keyevent 123 >/dev/null 2>&1 || true
+    adb shell "for i in \$(seq 1 24); do input keyevent 67; done" >/dev/null 2>&1 || true
+    sleep 0.4
+  fi
+  adb shell input text "ace"
+  sleep 1
+  dump ui-11j-key-ace.xml
+  got=$(field_text_desc "$OUT/ui-11j-key-ace.xml" "Checklist key field")
+  if [ "$got" = "ace" ] || grep -q 'text="ace"' "$OUT/ui-11j-key-ace.xml"; then acet=1; break; fi
+  echo "ACE KEY TYPE got: $got"
+done
+if [ "$acet" != "1" ]; then echo "ACE KEY: typing failed"; exit 1; fi
+if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent 4 || true; fi
+sleep 1
+python3 .github/scripts/tap.py text "Save checklist key" || { echo "ACE KEY: save missing"; exit 1; }
+sleep 6
+dump ui-11k-ace-saved.xml
+if ! adb shell "run-as com.ace.homeworkinbox cat shared_prefs/homework_prefs.xml" 2>/dev/null | grep -q ">ace<"; then
+  echo "ACE KEY: prefs not back to ace"
+  exit 1
+fi
+if ! grep -q 'text="Synced:' "$OUT/ui-11k-ace-saved.xml"; then
+  echo "ACE SYNC: not synced after switching back"
+  grep -o 'text="[^"]*"' "$OUT/ui-11k-ace-saved.xml" | head -n 40
+  exit 1
+fi
+echo "ACE KEY RESTORED"
 
 rescue_app
 python3 .github/scripts/tap.py text "Today tab" || echo "today tab not found"

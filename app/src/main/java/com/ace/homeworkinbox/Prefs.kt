@@ -1,6 +1,7 @@
 package com.ace.homeworkinbox
 
 import android.content.Context
+import java.util.UUID
 
 object Prefs {
     private const val NAME = "homework_prefs"
@@ -25,6 +26,45 @@ object Prefs {
     fun setSyncCode(c: Context, v: String) {
         sp(c).edit().putString("sync_code", v.trim()).apply()
     }
+
+    // The shared list is one sync code; every phone keeps its own ticked list
+    // under a profile key. Ace's phone keeps "ace" (owner: the shared
+    // homework_tasks.done column); a fresh install gets its own private key
+    // stored in homework_done, so it can never change Ace's ticks.
+    fun profileKey(c: Context): String {
+        val s = sp(c)
+        val raw = s.getString("profile_key", null)
+        if (raw != null) {
+            val n = normalizeProfileKey(raw)
+            if (n.isNotEmpty()) return n
+        }
+        val existing = s.contains("last_sync") || s.contains("sync_code")
+        val key = if (existing) "ace" else "user-" + UUID.randomUUID().toString().replace("-", "").take(5)
+        s.edit().putString("profile_key", key).apply()
+        return key
+    }
+
+    fun setProfileKey(c: Context, v: String) {
+        val n = normalizeProfileKey(v)
+        if (n.isNotEmpty()) sp(c).edit().putString("profile_key", n).apply()
+    }
+
+    fun normalizeProfileKey(raw: String): String {
+        val s = raw.trim().lowercase()
+        val out = StringBuilder()
+        for (ch in s) {
+            if (ch in 'a'..'z' || ch in '0'..'9' || ch == '_' || ch == '-') out.append(ch)
+        }
+        if (out.length < 2 || out.length > 24) return ""
+        return out.toString()
+    }
+
+    fun newTaskKey(c: Context): String {
+        val p = profileKey(c)
+        return if (p == "ace") syncCode(c) else "local-" + p
+    }
+
+    fun isLocalKey(k: String?): Boolean = k != null && k.startsWith("local-")
 
     fun eveMinutes(c: Context): Int = sp(c).getInt("eve_minutes", 1200)
     fun setEveMinutes(c: Context, v: Int) {

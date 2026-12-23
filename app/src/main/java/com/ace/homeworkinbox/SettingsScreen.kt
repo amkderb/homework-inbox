@@ -37,6 +37,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,6 +99,7 @@ fun TimeRow(label: String, minutes: Int, accent: Color, onMinus: () -> Unit, onP
 fun SettingsScreen(state: AppState, accent: Color) {
     val ctx = state.appContext
     var code by remember { mutableStateOf(state.searchCode) }
+    var pkey by remember { mutableStateOf(Prefs.profileKey(ctx)) }
     var hex by remember { mutableStateOf(hexOf(state.accent)) }
     var eve by remember { mutableStateOf(Prefs.eveMinutes(state.appContext)) }
     var morn by remember { mutableStateOf(Prefs.mornMinutes(state.appContext)) }
@@ -155,7 +158,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
             OutlinedTextField(
                 value = code,
                 onValueChange = { code = it },
-                label = { Text("Sync code") },
+                label = { Text("Shared list code") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(12.dp),
@@ -173,7 +176,52 @@ fun SettingsScreen(state: AppState, accent: Color) {
             }
             Spacer(Modifier.height(4.dp))
             Text(
-                "The app and Pally share tasks on this code. Default: ace-homework",
+                "Shared list code. Leave it ace-homework: it is the homework everyone sees.",
+                color = HWColors.Muted,
+                fontSize = 11.sp
+            )
+            Spacer(Modifier.height(10.dp))
+            OutlinedTextField(
+                value = pkey,
+                onValueChange = { pkey = it },
+                label = { Text("Checklist key") },
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = "Checklist key field" },
+                shape = RoundedCornerShape(12.dp),
+                colors = fieldColors(accent)
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Button(
+                    onClick = {
+                        state.setProfileKey(pkey)
+                        pkey = Prefs.profileKey(ctx)
+                    },
+                    colors = btnColors,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Save checklist key", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("Now: " + state.profileKey, color = HWColors.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(6.dp)
+            ) {
+                for (pk in listOf("ace", "yumna", "talya", "hala")) {
+                    Chip(pk, state.profileKey == pk, accent) {
+                        pkey = pk
+                        state.setProfileKey(pk)
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Your own ticked and not-ticked list. Ace's phone uses ace; each other phone uses her own key: yumna, talya or hala (or any name, letters and numbers).",
                 color = HWColors.Muted,
                 fontSize = 11.sp
             )

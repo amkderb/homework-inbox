@@ -96,3 +96,22 @@ Prefer: resolution=merge-duplicates,return=minimal
    devices see the deletion.
 5. Changing the sync code in Settings re-keys local rows to the new code and
    pushes them under it.
+
+## Personal checklists (2.2)
+
+The shared homework list still lives in `homework_tasks` under `sync_code = ace-homework`.
+Each phone's done / not-done state is kept separately in `homework_done`:
+
+| column | type | notes |
+|---|---|---|
+| task_id | uuid | the homework_tasks row id |
+| user_key | text | the phone's checklist key: `ace` for Ace's phone, `yumna`, `talya` or `hala` (or any key) for another phone |
+| done | boolean | that phone's own tick |
+| updated_at | timestamptz | ISO 8601 UTC |
+
+- Ace's key `ace` keeps using `homework_tasks.done` as its checklist; no rows are needed in `homework_done` for him.
+- Any other key starts empty and only reads / writes its own rows in `homework_done`; it never writes `homework_tasks`.
+- Read one phone's ticks: `GET /rest/v1/homework_done?user_key=eq.<key>&select=*`
+- Tick for a phone: `POST /rest/v1/homework_done?on_conflict=task_id,user_key` with `{ "task_id": ..., "user_key": ..., "done": true, "updated_at": ... }` and `Prefer: resolution=merge-duplicates,return=minimal`.
+- Adding homework stays as before: `POST /rest/v1/homework_tasks` with `sync_key = ace-homework`; every phone picks it up on the next sync.
+- Keys in use: `ace` (Ace), `yumna`, `talya` (Talya), `hala`.

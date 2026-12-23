@@ -31,7 +31,7 @@ class HomeworkWidgetProvider : AppWidgetProvider() {
                             val now = System.currentTimeMillis()
                             recordDoneNow(app, now)
                             repo.upsert(t.copy(done = true, updatedAt = now, dirty = true))
-                            spawnNextCopy(repo, t, now)
+                            if (Prefs.profileKey(app) == "ace" || Prefs.isLocalKey(t.syncKey)) spawnNextCopy(repo, t, now)
                             Notifications.cancel(app, t.id)
                             Reminders.scheduleAll(app, repo.all())
                         }

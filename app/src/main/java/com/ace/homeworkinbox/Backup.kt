@@ -121,7 +121,7 @@ object Backup {
         val trimmed = raw.trim()
         val root = JSONObject(trimmed)
         val arr = root.optJSONArray("tasks") ?: JSONArray(trimmed)
-        val code = Prefs.syncCode(context)
+        val code = Prefs.newTaskKey(context)
         val now = System.currentTimeMillis()
         var count = 0
         for (i in 0 until arr.length()) {

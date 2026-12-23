@@ -58,4 +58,4 @@ fun HomeworkTheme(accent: Color, fontScale: Float = 1f, content: @Composable () 
     }
 }
 
-const val APP_VERSION = "2.1"
+const val APP_VERSION = "2.2"

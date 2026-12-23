@@ -32,6 +32,7 @@ class AppState(context: Context) {
     var syncLine by mutableStateOf(if (Prefs.lastSync(appContext) > 0) "Synced " + formatClock(Prefs.lastSync(appContext)) else "")
     var soundOn by mutableStateOf(Prefs.sound(appContext))
     var searchCode by mutableStateOf(Prefs.syncCode(appContext))
+    var profileKey by mutableStateOf(Prefs.profileKey(appContext))
     var justTicked by mutableStateOf<Set<String>>(emptySet())
     var textScale by mutableStateOf(Prefs.textScale(appContext))
     var digestOn by mutableStateOf(Prefs.digestOn(appContext))
@@ -54,6 +55,12 @@ class AppState(context: Context) {
     private var autoSyncJob: Job? = null
     private var undoItems: List<Task> = emptyList()
     private var undoSpawnIds: List<String> = emptyList()
+
+    fun viewingShared(): Boolean = Prefs.profileKey(appContext) != "ace"
+
+    fun isSharedTask(t: Task): Boolean = t.syncKey == Prefs.syncCode(appContext) && !Prefs.isLocalKey(t.syncKey)
+
+    private fun canEditTask(t: Task): Boolean = !viewingShared() || !isSharedTask(t)
 
     private fun initialSyncStatus(): String {
         val last = Prefs.lastSync(appContext)
@@ -151,7 +158,7 @@ class AppState(context: Context) {
             source = null,
             photo = photo,
             dirty = true,
-            syncKey = Prefs.syncCode(appContext),
+            syncKey = Prefs.newTaskKey(appContext),
             repeat = repeat,
             remindMode = remindMode,
             remindAt = remindAt,
@@ -161,6 +168,10 @@ class AppState(context: Context) {
     }
 
     fun updateTask(t: Task) {
+        if (!canEditTask(t)) {
+            event = UiEvent("Shared task: only your ticks are yours", false)
+            return
+        }
         val old = tasks.firstOrNull { it.id == t.id }
         val oldPhoto = old?.photo
         if (oldPhoto != null && oldPhoto != t.photo) {
@@ -205,7 +216,7 @@ class AppState(context: Context) {
                 var spawnedId: String? = null
                 withContext(Dispatchers.IO) {
                     repo.upsert(updated)
-                    if (updated.repeat != "none" && updated.dueAt != null) {
+                    if (updated.repeat != "none" && updated.dueAt != null && canEditTask(updated)) {
                         spawnedId = spawnNextCopy(repo, updated, now)?.id
                     }
                 }
@@ -259,7 +270,7 @@ class AppState(context: Context) {
                 for (t in targets) {
                     val u = t.copy(done = true, updatedAt = now, dirty = true)
                     repo.upsert(u)
-                    if (u.repeat != "none" && u.dueAt != null) {
+                    if (u.repeat != "none" && u.dueAt != null && canEditTask(u)) {
                         val next = spawnNextCopy(repo, u, now)
                         if (next != null) spawned.add(next.id)
                     }
@@ -281,8 +292,11 @@ class AppState(context: Context) {
         if (ids.isEmpty()) return
         val now = System.currentTimeMillis()
         justTicked = emptySet()
-        val targets = tasks.filter { ids.contains(it.id) && !it.deleted }
-        if (targets.isEmpty()) return
+        val targets = tasks.filter { ids.contains(it.id) && !it.deleted && canEditTask(it) }
+        if (targets.isEmpty()) {
+            if (viewingShared() && ids.isNotEmpty()) event = UiEvent("Shared tasks stay on the list", false)
+            return
+        }
         undoItems = targets.map { it.copy(photo = null) }
         undoSpawnIds = emptyList()
         tasks = tasks.filter { !ids.contains(it.id) }
@@ -327,7 +341,7 @@ class AppState(context: Context) {
             deleted = false,
             photo = null,
             dirty = true,
-            syncKey = Prefs.syncCode(appContext),
+            syncKey = Prefs.newTaskKey(appContext),
             checklist = t.checklist.map { it.copy(done = false) }
         )
         persist(copy, "Task duplicated")
@@ -337,8 +351,11 @@ class AppState(context: Context) {
         if (ids.isEmpty()) return
         val now = System.currentTimeMillis()
         justTicked = emptySet()
-        val targets = tasks.filter { ids.contains(it.id) && !it.deleted && !it.done }
-        if (targets.isEmpty()) return
+        val targets = tasks.filter { ids.contains(it.id) && !it.deleted && !it.done && canEditTask(it) }
+        if (targets.isEmpty()) {
+            if (viewingShared() && ids.isNotEmpty()) event = UiEvent("Shared tasks stay as they are", false)
+            return
+        }
         undoItems = targets
         undoSpawnIds = emptyList()
         val updated = ArrayList<Task>()
@@ -380,6 +397,10 @@ class AppState(context: Context) {
     }
 
     fun toggleChecklist(t: Task, index: Int) {
+        if (!canEditTask(t)) {
+            event = UiEvent("Shared checklist is read-only", false)
+            return
+        }
         if (index < 0 || index >= t.checklist.size) return
         val updated = t.copy(
             checklist = t.checklist.mapIndexed { i, c -> if (i == index) c.copy(done = !c.done) else c },
@@ -403,6 +424,10 @@ class AppState(context: Context) {
     }
 
     fun skipTask(t: Task) {
+        if (!canEditTask(t)) {
+            event = UiEvent("Shared tasks stay as they are", false)
+            return
+        }
         if (t.repeat == "none" || t.dueAt == null) return
         val next = advanceRepeat(t.dueAt, t.repeat) ?: return
         val updated = t.copy(dueAt = next, updatedAt = System.currentTimeMillis(), dirty = true)
@@ -410,6 +435,10 @@ class AppState(context: Context) {
     }
 
     fun deleteTask(t: Task) {
+        if (!canEditTask(t)) {
+            event = UiEvent("Shared tasks stay on the list", false)
+            return
+        }
         undoItems = listOf(if (t.photo != null) t.copy(photo = null) else t)
         undoSpawnIds = emptyList()
         val tomb = t.copy(deleted = true, updatedAt = System.currentTimeMillis(), dirty = true, photo = null)
@@ -460,9 +489,9 @@ class AppState(context: Context) {
     fun rescheduleOverdue() {
         val now = System.currentTimeMillis()
         val todayStart = startOfDay(now)
-        val overdue = tasks.filter { !it.deleted && !it.done && it.dueAt != null && it.dueAt < now }
+        val overdue = tasks.filter { !it.deleted && !it.done && it.dueAt != null && it.dueAt < now && canEditTask(it) }
         if (overdue.isEmpty()) {
-            event = UiEvent("Nothing overdue", false)
+            event = UiEvent(if (viewingShared() && tasks.any { !it.deleted && !it.done && it.dueAt != null && it.dueAt < now }) "Shared tasks stay as they are" else "Nothing overdue", false)
             return
         }
         val updated = ArrayList<Task>()
@@ -502,8 +531,11 @@ class AppState(context: Context) {
 
     fun clearArchive() {
         val now = System.currentTimeMillis()
-        val doneTasks = tasks.filter { !it.deleted && it.done }
-        if (doneTasks.isEmpty()) return
+        val doneTasks = tasks.filter { !it.deleted && it.done && canEditTask(it) }
+        if (doneTasks.isEmpty()) {
+            if (viewingShared()) event = UiEvent("Shared tasks stay on the list", false)
+            return
+        }
         undoItems = doneTasks.map { it.copy(photo = null) }
         undoSpawnIds = emptyList()
         justTicked = emptySet()
@@ -588,10 +620,33 @@ class AppState(context: Context) {
     fun setSyncCode(code: String) {
         val clean = code.trim()
         if (clean.isEmpty()) return
+        if (viewingShared()) {
+            event = UiEvent("Leave the shared list code as it is", false)
+            return
+        }
         Prefs.setSyncCode(appContext, clean)
         searchCode = clean
         scope.launch {
             withContext(Dispatchers.IO) { repo.markAllDirty() }
+            syncNow(false)
+        }
+    }
+
+    fun setProfileKey(raw: String) {
+        val clean = Prefs.normalizeProfileKey(raw)
+        if (clean.isEmpty()) {
+            event = UiEvent("Key needs 2 to 24 letters or numbers", false)
+            return
+        }
+        if (clean == Prefs.profileKey(appContext)) {
+            syncNow(false)
+            return
+        }
+        Prefs.setProfileKey(appContext, clean)
+        profileKey = clean
+        scope.launch {
+            while (syncing) delay(250)
+            withContext(Dispatchers.IO) { repo.markAllClean() }
             syncNow(false)
         }
     }
@@ -658,7 +713,7 @@ class AppState(context: Context) {
         undoItems = emptyList()
         undoSpawnIds = emptyList()
         justTicked = emptySet()
-        val code = Prefs.syncCode(appContext)
+        val code = Prefs.newTaskKey(appContext)
         val created = ArrayList<Task>()
         for ((i, d) in drafts.withIndex()) {
             created.add(
@@ -740,6 +795,10 @@ class AppState(context: Context) {
     }
 
     fun moveTaskToDay(t: Task, dayStart: Long) {
+        if (!canEditTask(t)) {
+            event = UiEvent("Shared tasks stay as they are", false)
+            return
+        }
         val now = System.currentTimeMillis()
         val oldDue = t.dueAt
         val base = startOfDay(dayStart)
@@ -839,8 +898,12 @@ class AppState(context: Context) {
     }
 
     fun restoreTask(t: Task) {
+        if (viewingShared() && isSharedTask(t)) {
+            event = UiEvent("That task was removed from the shared list", false)
+            return
+        }
         val now = System.currentTimeMillis()
-        val restored = t.copy(deleted = false, updatedAt = now, dirty = true, syncKey = Prefs.syncCode(appContext))
+        val restored = t.copy(deleted = false, updatedAt = now, dirty = true, syncKey = Prefs.newTaskKey(appContext))
         undoItems = emptyList()
         undoSpawnIds = emptyList()
         justTicked = emptySet()

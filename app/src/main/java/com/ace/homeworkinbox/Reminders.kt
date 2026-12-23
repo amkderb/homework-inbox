@@ -178,7 +178,7 @@ class ReminderReceiver : BroadcastReceiver() {
             if (!t.deleted) {
                 val now = System.currentTimeMillis()
                 repo.upsert(t.copy(done = true, updatedAt = now, dirty = true))
-                spawnNextCopy(repo, t, now)
+                if (Prefs.profileKey(app) == "ace" || Prefs.isLocalKey(t.syncKey)) spawnNextCopy(repo, t, now)
             }
             Notifications.cancel(app, t.id)
             Reminders.scheduleAll(app, repo.all())
@@ -192,6 +192,10 @@ class ReminderReceiver : BroadcastReceiver() {
         }
         if (act == Reminders.ACTION_TOMORROW) {
             if (!t.deleted && !t.done) {
+                if (Prefs.profileKey(app) != "ace" && t.syncKey == Prefs.syncCode(app)) {
+                    Notifications.cancel(app, t.id)
+                    return
+                }
                 val now = System.currentTimeMillis()
                 val oldDue = t.dueAt
                 val tomorrow = addDays(startOfDay(now), 1)

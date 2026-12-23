@@ -170,4 +170,8 @@ class TaskRepository(context: Context) {
     fun markAllDirty() {
         helper.writableDatabase.execSQL("UPDATE tasks SET dirty = 1")
     }
+
+    fun markAllClean() {
+        helper.writableDatabase.execSQL("UPDATE tasks SET dirty = 0")
+    }
 }
