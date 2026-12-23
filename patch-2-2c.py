@@ -51,16 +51,6 @@ rep(G, old_tick, new_tick)
 
 rep(G, "adb shell input swipe 540 1500 540 600 250 || true", "adb shell input swipe 540 600 540 1500 250 || true", 2)
 
-W = ".github/workflows/gauntlet.yml"
-rep(W, '''          else
-            SHORT=$(echo "$GITHUB_SHA" | cut -c1-7)
-            gh release download latest -p "homeworkinbox-$SHORT.apk" -D apk -R "${{ github.repository }}" --clobber
-          fi
-''', '''          else
-            gh release download latest -p "homeworkinbox.apk" -D apk -R "${{ github.repository }}" --clobber
-          fi
-''')
-
 os.remove("patch-2-2c.py")
 os.remove(".github/workflows/patch-2-2c.yml")
 print("PATCH 2.2c DONE")
