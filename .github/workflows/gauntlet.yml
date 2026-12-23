@@ -28,8 +28,7 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_run" ]; then
             gh run download "${{ github.event.workflow_run.id }}" -n app-debug -D apk -R "${{ github.repository }}"
           else
-            SHORT=$(echo "$GITHUB_SHA" | cut -c1-7)
-            gh release download latest -p "homeworkinbox-$SHORT.apk" -D apk -R "${{ github.repository }}" --clobber
+            gh release download latest -p "homeworkinbox.apk" -D apk -R "${{ github.repository }}" --clobber
           fi
           ls -la apk
 
