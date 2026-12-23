@@ -632,7 +632,7 @@ class AppState(context: Context) {
         }
     }
 
-    fun setProfileKey(raw: String) {
+    fun useProfileKey(raw: String) {
         val clean = Prefs.normalizeProfileKey(raw)
         if (clean.isEmpty()) {
             event = UiEvent("Key needs 2 to 24 letters or numbers", false)

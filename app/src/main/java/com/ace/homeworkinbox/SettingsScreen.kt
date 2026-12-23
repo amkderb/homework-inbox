@@ -196,7 +196,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Button(
                     onClick = {
-                        state.setProfileKey(pkey)
+                        state.useProfileKey(pkey)
                         pkey = Prefs.profileKey(ctx)
                     },
                     colors = btnColors,
@@ -215,7 +215,7 @@ fun SettingsScreen(state: AppState, accent: Color) {
                 for (pk in listOf("ace", "yumna", "talya", "hala")) {
                     Chip(pk, state.profileKey == pk, accent) {
                         pkey = pk
-                        state.setProfileKey(pk)
+                        state.useProfileKey(pk)
                     }
                 }
             }
