@@ -240,41 +240,6 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                         )
                     }
                 }
-                if (eggHint != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 3.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(HWColors.Card)
-                            .border(1.dp, HWColors.Border, RoundedCornerShape(10.dp))
-                            .combinedClickable(
-                                onClick = { EggHub.hintTap(context) },
-                                onLongClick = { EggHub.hintLong(context) }
-                            )
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("?", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "Today's hint: " + eggHint.hint,
-                            color = HWColors.Text,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            "EGGS " + eggFound + "/" + EggCatalog.TOTAL,
-                            color = accent,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.clickable { EggHub.counterTap(context) }
-                        )
-                    }
-                }
                 WeekStrip(state.tasks, now, selectedDay, accent) { picked ->
                     EggHub.weekTap(context)
                     selectedDay = if (selectedDay != null && startOfDay(selectedDay!!) == startOfDay(picked)) null else picked
@@ -525,6 +490,45 @@ fun InboxScreen(state: AppState, accent: Color, onBulk: () -> Unit, onOpen: (Tas
                 }
             }
         }
+        item(key = "hint-row") {
+            val h = EggStore.todayHint(context, now)
+            val f = EggStore.foundCount(context)
+            if (h != null) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 10.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(HWColors.Card)
+                        .border(1.dp, HWColors.Border, RoundedCornerShape(10.dp))
+                        .combinedClickable(
+                            onClick = { EggHub.hintTap(context) },
+                            onLongClick = { EggHub.hintLong(context) }
+                        )
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("?", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "Today's hint: " + h.hint,
+                        color = HWColors.Text,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "EGGS " + f + "/" + EggCatalog.TOTAL,
+                        color = accent,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable { EggHub.counterTap(context) }
+                    )
+                }
+            }
+        }
     }
     val at = actionTask
     if (at != null) {
@@ -565,6 +569,44 @@ fun TodayScreen(state: AppState, accent: Color, onOpen: (Task) -> Unit) {
                     fontFamily = FontFamily.Serif
                 )
                 Text(dateLong(now), color = HWColors.Muted, fontSize = 13.sp)
+                val todayEggRev = EggFx.rev
+                val todayEggHint = remember(todayEggRev, dayStamp(now)) { EggStore.todayHint(ctx, now) }
+                val todayEggFound = remember(todayEggRev) { EggStore.foundCount(ctx) }
+                if (todayEggHint != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(HWColors.Card)
+                            .border(1.dp, HWColors.Border, RoundedCornerShape(10.dp))
+                            .combinedClickable(
+                                onClick = { EggHub.hintTap(ctx) },
+                                onLongClick = { EggHub.hintLong(ctx) }
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("?", color = accent, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "Today's hint: " + todayEggHint.hint,
+                            color = HWColors.Text,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            "EGGS " + todayEggFound + "/" + EggCatalog.TOTAL,
+                            color = accent,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.clickable { EggHub.counterTap(ctx) }
+                        )
+                    }
+                }
                 val streak = streakDays(state.appContext, now)
                 val focusStatKey = state.statsKey
                 val focusTodayMin = focusDayMap(state.appContext)[dayStamp(now)] ?: 0
